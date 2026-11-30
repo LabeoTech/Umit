@@ -1801,7 +1801,7 @@ classdef PipelineManager < handle
                     shortErrMsg  = folderSkipMsg;
                     longErrMsg   = folderSkipMsg;
                     % Steps that finished before the stop did create their files.
-                    outputFilesStr = obj.joinCurrentOutFiles();
+                    outputFilesStr = obj.joinCurrentOutFiles(saveFolder);
 
                 elseif folderWasSkipped
 
@@ -1896,7 +1896,7 @@ classdef PipelineManager < handle
                     % ---------------------------------------------------------
                     % Files created during this run only
                     % ---------------------------------------------------------
-                    outputFilesStr = obj.joinCurrentOutFiles();
+                    outputFilesStr = obj.joinCurrentOutFiles(saveFolder);
                 end
 
                 % ---------------------------------------------------------
@@ -6122,8 +6122,12 @@ classdef PipelineManager < handle
                 'OutputFiles'} );
         end
 
-        function outputFilesStr = joinCurrentOutFiles(obj)
+        function outputFilesStr = joinCurrentOutFiles(obj, saveFolder)
             %JOINCURRENTOUTFILES Files recorded for the folder being run, comma separated.
+            %
+            %   Temporary PMTMP_* files are listed only if they still exist in
+            %   SAVEFOLDER: intermediates deleted at the end of the run are not
+            %   created files of the finished run.
 
             outputFilesStr = "";
             if isempty(obj.current_outFile)
@@ -6134,6 +6138,15 @@ classdef PipelineManager < handle
             outFiles = strip(outFiles);
             outFiles = outFiles(strlength(outFiles) > 0);
             outFiles = unique(outFiles, 'stable');
+
+            if nargin >= 2 && strlength(string(saveFolder)) > 0
+                isTempName = startsWith(outFiles, string(obj.tempOutputPrefix));
+                gone = false(size(outFiles));
+                for iTmp = find(isTempName(:))'
+                    gone(iTmp) = ~isfile(fullfile(char(saveFolder), char(outFiles(iTmp))));
+                end
+                outFiles = outFiles(~gone);
+            end
 
             if ~isempty(outFiles)
                 outputFilesStr = strjoin(outFiles, ", ");
