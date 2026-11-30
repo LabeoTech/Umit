@@ -5515,7 +5515,7 @@ classdef PipelineManager < handle
             functionName = strings(0,1);
             outputName = strings(0,1);
             outputMode = strings(0,1);
-            outputTypes = cell(0,1);
+            outputTypes = strings(0,1);
             isRequired = true(0,1);
             isFinalOutput = false(0,1);
             plannedPersistence = strings(0,1);
@@ -5592,7 +5592,8 @@ classdef PipelineManager < handle
                     functionName(end+1,1) = outputPlan.functionName(iRow); %#ok<AGROW>
                     outputName(end+1,1) = outputPlan.outputName(iRow); %#ok<AGROW>
                     outputMode(end+1,1) = outputPlan.outputMode(iRow); %#ok<AGROW>
-                    outputTypes{end+1,1} = outputPlan.outputTypes{iRow}; %#ok<AGROW>
+                    % Text, not a cell: uitable shows cell cells as folded arrays.
+                    outputTypes(end+1,1) = strjoin(string(outputPlan.outputTypes{iRow}(:)).', ", "); %#ok<AGROW>
                     isRequired(end+1,1) = requiredFlag; %#ok<AGROW>
                     isFinalOutput(end+1,1) = finalFlag; %#ok<AGROW>
                     plannedPersistence(end+1,1) = outputPlan.plannedPersistence(iRow); %#ok<AGROW>
