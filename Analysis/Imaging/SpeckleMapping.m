@@ -36,8 +36,10 @@ function outData = SpeckleMapping(SaveFolder, data, varargin)
 %                   Default: false
 %
 %   Output:
-%       outData   - UMT struct of kind "image" containing the speckle map
-%                   (one Y-X entry named "SpeckleMap").
+%       outData   - Full path of the headered .dat output ("speckleMap.dat"
+%                   in SaveFolder): a single-precision Y-X image holding the
+%                   speckle map. It is written in both modes (file and
+%                   array input). An existing file is overwritten.
 %
 %   Notes:
 %       - A .dat file is always streamed in chunks and never loaded whole.
@@ -61,7 +63,7 @@ function outData = SpeckleMapping(SaveFolder, data, varargin)
 %             std_speckle.tiff
 
 % Defaults:
-default_Output = 'SpeckleMap';
+default_Output = 'speckleMap.dat';
 
 allowedSType = {'Spatial', 'Temporal'};
 
@@ -229,13 +231,14 @@ if bSaveMap
 end
 
 % -------------------------------------------------------------------------
-% Package output as UMT
+% Save the map as a headered Y-X .dat
 % -------------------------------------------------------------------------
-outData = genUMTStruct( ...
-    speckleMap, ...
-    'kind', 'image', ...
-    'entryName', 'SpeckleMap', ...
-    'dimNames', {'Y','X'});
+saveArgs = {'DimNames', {'Y','X'}};
+if isFileInput
+    saveArgs = [saveArgs, {'Info', mdIn}];   % inherits the exposure
+end
+outName = saveData(fullfile(SaveFolder, default_Output), speckleMap, saveArgs{:});
+outData = fullfile(SaveFolder, outName);   % saveData returns the bare file name
 
 disp('Finished Speckle Mapping.')
 
@@ -248,7 +251,7 @@ disp('Finished Speckle Mapping.')
         info = PipelineManager.createPipelineInfo( ...
             mfilename, ...
             'Compute speckle standard-deviation maps.');
-        info.version = '3.0.0';
+        info.version = '4.0.0';
 
         info = PipelineManager.addInput( ...
             info, ...
@@ -308,7 +311,7 @@ disp('Finished Speckle Mapping.')
             'outData', ...
             'ProcessedData', ...
             'data', ...
-            'UMT image output containing the computed speckle map.', ...
+            'Y-X speckle map (.dat).', ...
             default_Output, ...
             1, ...
             'isData', true);

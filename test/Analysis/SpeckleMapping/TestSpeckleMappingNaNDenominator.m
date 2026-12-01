@@ -52,11 +52,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingNaN
 
     methods (Test)
         function testSpatialModeMatchesAcrossStandardAndRAMSafe(testCase)
-            outStd = SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false);
-            outRAM = SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false);
+            outStd = loadData(SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false));
 
-            mapStd = outStd.data.SpeckleMap.value;
-            mapRAM = outRAM.data.SpeckleMap.value;
+            outRAM = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false));
+
+            mapStd = outStd;
+            mapRAM = outRAM;
 
             testCase.verifyTrue(isequaln(mapStd, mapRAM), ...
                 ['RAMSafe ''spatial'' output must match Standard output ' ...
@@ -64,11 +65,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingNaN
         end
 
         function testTemporalModeMatchesAcrossStandardAndRAMSafe(testCase)
-            outStd = SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false);
-            outRAM = SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false);
+            outStd = loadData(SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false));
 
-            mapStd = outStd.data.SpeckleMap.value;
-            mapRAM = outRAM.data.SpeckleMap.value;
+            outRAM = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false));
+
+            mapStd = outStd;
+            mapRAM = outRAM;
 
             testCase.verifyTrue(isequaln(mapStd, mapRAM), ...
                 ['RAMSafe ''temporal'' output must match Standard output ' ...

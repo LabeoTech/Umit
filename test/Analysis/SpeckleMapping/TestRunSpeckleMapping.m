@@ -51,6 +51,10 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunSpeckleMapping
             testCase.verifyEqual(dataInput.dataMode, 'either');
             testCase.verifyFalse(any(strcmp({info.parameters.name}, 'channel')), ...
                 'The channel parameter was removed: the input is "data".');
+
+            outIdx = strcmp({info.outputs.name}, 'outData');
+            testCase.verifyEqual(info.outputs(outIdx).type, {'ProcessedData'});
+            testCase.verifyEqual(info.outputs(outIdx).defOutfilename, 'speckleMap.dat');
         end
 
         function testFileInputLowRAMMode(testCase)
@@ -61,9 +65,9 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunSpeckleMapping
                 'bSaveMap', false, ...
                 'bLogScale', false);
 
-            validateUMTStruct(out, 'requireEventInfo', false);
-            testCase.verifyEqual(char(string(out.kind)), 'image');
-            testCase.verifyTrue(isfield(out.data, 'SpeckleMap'));
+            testCase.verifyEqual(out, fullfile(testCase.TempFolder, 'speckleMap.dat'));
+            info = loadMetaData(out);
+            testCase.verifyEqual(cellstr(string(info.dimNames)), {'Y','X'});
         end
 
         function testSaveMapOption(testCase)
@@ -79,7 +83,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunSpeckleMapping
                 'bSaveMap', true, ...
                 'bLogScale', false);
 
-            validateUMTStruct(out, 'requireEventInfo', false);
+            testCase.verifyTrue(isfile(out));
             testCase.verifyTrue(isfile(tifFile));
         end
 
@@ -89,14 +93,13 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunSpeckleMapping
             arr = loadData(fullfile(testCase.TempFolder, 'speckle.dat'));
 
             for sType = ["Spatial", "Temporal"]
-                fromArray = SpeckleMapping(testCase.TempFolder, arr, ...
-                    'sType', char(sType), 'bLogScale', true);
-                fromFile = SpeckleMapping(testCase.TempFolder, 'speckle.dat', ...
-                    'sType', char(sType), 'bLogScale', true);
+                fromArray = loadData(SpeckleMapping(testCase.TempFolder, arr, ...
+                    'sType', char(sType), 'bLogScale', true));
+                fromFile = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', ...
+                    'sType', char(sType), 'bLogScale', true));
 
-                validateUMTStruct(fromArray, 'requireEventInfo', false);
-                testCase.verifyEqual(fromArray.data.SpeckleMap.value, ...
-                    fromFile.data.SpeckleMap.value, 'AbsTol', single(1e-5), ...
+                testCase.verifyEqual(fromArray, ...
+                    fromFile, 'AbsTol', single(1e-5), ...
                     sprintf('Array and file maps differ for sType=%s.', sType));
             end
         end
@@ -106,12 +109,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunSpeckleMapping
             copyfile(fullfile(testCase.TempFolder, 'speckle.dat'), ...
                 fullfile(testCase.TempFolder, 'other.dat'));
 
-            out = SpeckleMapping(testCase.TempFolder, 'other.dat', ...
-                'sType', 'Spatial', 'bLogScale', false);
-            ref = SpeckleMapping(testCase.TempFolder, 'speckle.dat', ...
-                'sType', 'Spatial', 'bLogScale', false);
+            out = loadData(SpeckleMapping(testCase.TempFolder, 'other.dat', ...
+                'sType', 'Spatial', 'bLogScale', false));
+            ref = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', ...
+                'sType', 'Spatial', 'bLogScale', false));
 
-            testCase.verifyEqual(out.data.SpeckleMap.value, ref.data.SpeckleMap.value);
+            testCase.verifyEqual(out, ref);
         end
 
         function testFileOutsideSaveFolderIsRead(testCase)
@@ -120,11 +123,11 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunSpeckleMapping
             mkdir(elsewhere);
             copyfile(fullfile(sv, 'speckle.dat'), fullfile(elsewhere, 'speckle.dat'));
 
-            out = SpeckleMapping(sv, fullfile(elsewhere, 'speckle.dat'), ...
-                'sType', 'Temporal');
-            ref = SpeckleMapping(sv, 'speckle.dat', 'sType', 'Temporal');
+            out = loadData(SpeckleMapping(sv, fullfile(elsewhere, 'speckle.dat'), ...
+                'sType', 'Temporal'));
+            ref = loadData(SpeckleMapping(sv, 'speckle.dat', 'sType', 'Temporal'));
 
-            testCase.verifyEqual(out.data.SpeckleMap.value, ref.data.SpeckleMap.value);
+            testCase.verifyEqual(out, ref);
         end
 
         function testRejectsUnsupportedInputs(testCase)

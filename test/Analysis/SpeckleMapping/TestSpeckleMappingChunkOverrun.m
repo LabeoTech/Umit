@@ -79,19 +79,19 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingChu
 
     methods (Test)
         function testSpatialModeDoesNotOverrunWithForcedExcessChunks(testCase)
-            out = SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false);
+            out = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false));
 
-            testCase.verifyTrue(isstruct(out) && isscalar(out));
-            map = out.data.SpeckleMap.value;
+            testCase.verifyClass(out, 'single');
+            map = out;
             testCase.verifyFalse(any(isnan(map(:))), ...
                 'A NaN-free synthetic fixture must not produce a NaN-populated map.');
         end
 
         function testTemporalModeDoesNotOverrunWithForcedExcessChunks(testCase)
-            out = SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false);
+            out = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false));
 
-            testCase.verifyTrue(isstruct(out) && isscalar(out));
-            map = out.data.SpeckleMap.value;
+            testCase.verifyClass(out, 'single');
+            map = out;
             testCase.verifyFalse(any(isnan(map(:))), ...
                 'A NaN-free synthetic fixture must not produce a NaN-populated map.');
         end
@@ -103,18 +103,20 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingChu
             % expected IEEE 754 noise (~1e-7 scale), not a regression. The
             % NaN-denominator fix's own bit-for-bit guarantee is covered by
             % TestSpeckleMappingNaNDenominator.m under a single chunk.
-            outRAM = SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false);
-            outStd = SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false);
+            outRAM = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false));
 
-            testCase.verifyEqual(outRAM.data.SpeckleMap.value, outStd.data.SpeckleMap.value, ...
+            outStd = loadData(SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'spatial', 'bSaveMap', false, 'bLogScale', false));
+
+            testCase.verifyEqual(outRAM, outStd, ...
                 'AbsTol', single(1e-4));
         end
 
         function testTemporalModeMatchesStandardUnderForcedExcessChunks(testCase)
-            outRAM = SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false);
-            outStd = SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false);
+            outRAM = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false));
 
-            testCase.verifyEqual(outRAM.data.SpeckleMap.value, outStd.data.SpeckleMap.value);
+            outStd = loadData(SpeckleMapping(testCase.TempFolder, iArray(testCase), 'sType', 'temporal', 'bSaveMap', false, 'bLogScale', false));
+
+            testCase.verifyEqual(outRAM, outStd);
         end
 
         function testChunkedArrayMatchesWholeArrayAlgorithm(testCase)
@@ -128,9 +130,9 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingChu
 
             for sType = {'spatial', 'temporal'}
                 expected = single(mean(stdfilt(dat, kernels.(sType{1})), 3, 'omitnan'));
-                out = SpeckleMapping(testCase.TempFolder, arr, 'sType', sType{1}, 'bSaveMap', false, 'bLogScale', false);
+                out = loadData(SpeckleMapping(testCase.TempFolder, arr, 'sType', sType{1}, 'bSaveMap', false, 'bLogScale', false));
 
-                testCase.verifyEqual(out.data.SpeckleMap.value, expected, ...
+                testCase.verifyEqual(out, expected, ...
                     'AbsTol', single(1e-4), ...
                     sprintf('Chunked array map differs for sType=%s.', sType{1}));
             end
@@ -144,7 +146,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingChu
 
             for iScenario = 1:numel(outputs)
                 testCase.verifyEqual(outputs(iScenario).files, ...
-                    {'SpeckleMap.umt'}, ...
+                    {'speckleMap.dat'}, ...
                     sprintf('SpeckleMapping output mismatch under %s.', ...
                     outputs(iScenario).scenario));
             end
