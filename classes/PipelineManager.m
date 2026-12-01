@@ -6081,8 +6081,17 @@ classdef PipelineManager < handle
 
             if ext == ".umt"
                 try
-                    S = loadData(char(string(filePath)));
-                    if isstruct(S) && isfield(S, 'kind') && strcmpi(char(string(S.kind)), 'image')
+                    % Read only the 'kind' variable (MAT-file partial read) so
+                    % large final outputs are not loaded into RAM just to be
+                    % classified.
+                    mf = matfile(char(string(filePath)));
+                    if ismember('kind', who(mf))
+                        kindValue = mf.kind;
+                    else
+                        kindValue = '';
+                    end
+                    if (ischar(kindValue) || isstring(kindValue)) && isscalar(string(kindValue)) ...
+                            && strcmpi(char(string(kindValue)), 'image')
                         tf = true;
                         reason = "UMT kind=image output.";
                     else
