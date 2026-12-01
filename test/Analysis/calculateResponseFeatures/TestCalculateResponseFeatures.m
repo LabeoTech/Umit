@@ -244,6 +244,61 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestCalculateResponse
             testCase.verifyNotEqual(warnId, 'Umitoolbox:calculateResponseFeatures:firstTrialBaselineFilled');
         end
 
+        % -----------------------------------------------------------------
+        % Aggregated events (eventAxisMode = 'aggregated_repetitions')
+        % -----------------------------------------------------------------
+        function testAggregatedEventsOutputOnlyThresholdFreeMeasures(testCase)
+            umt = iBuildAggregatedFixture();
+
+            warnState = warning('off', 'all');
+            restore = onCleanup(@() warning(warnState));
+            out = iRun(testCase, umt);
+            clear restore
+
+            name = fieldnames(out.data);
+            entry = out.data.(name{1});
+            testCase.verifyEqual(entry.dimNames(:).', {'ROI','Measure','E'});
+            testCase.verifyEqual(out.labels.Measure(:).', ...
+                {'PeakAmplitude','PeakLatency','TimeWindowAverageAmplitude','AUCamplitude'});
+            testCase.verifyEqual(size(entry.value), [2 4 2]);
+            testCase.verifyTrue(all(isfinite(entry.value(:))));
+            testCase.verifyEqual(out.eventInfo.eventAxisMode, 'aggregated_repetitions');
+            % ROI1/E1 peaks on frame 8 (t = 0.2 s) with amplitude 3.
+            testCase.verifyEqual(double(entry.value(1, 1, 1)), 3, 'AbsTol', 1e-6);
+            testCase.verifyEqual(double(entry.value(1, 2, 1)), 0.2, 'AbsTol', 1e-6);
+        end
+
+        function testAggregatedEventsRaiseExplanatoryWarnings(testCase)
+            umt = iBuildAggregatedFixture();
+            warnId = iCollectWarningIds(testCase, umt);
+
+            testCase.verifyTrue(ismember( ...
+                'Umitoolbox:calculateResponseFeatures:aggregatedNoOnset', warnId));
+            testCase.verifyTrue(ismember( ...
+                'Umitoolbox:calculateResponseFeatures:aggregatedPeakLatencyNotGated', warnId));
+            testCase.verifyFalse(ismember( ...
+                'Umitoolbox:calculateResponseFeatures:STDThresholdIgnored', warnId));
+        end
+
+        function testAggregatedEventsWarnWhenSTDThresholdIsGiven(testCase)
+            umt = iBuildAggregatedFixture();
+            warnId = iCollectWarningIds(testCase, umt, 'STD_threshold', 2);
+
+            testCase.verifyTrue(ismember( ...
+                'Umitoolbox:calculateResponseFeatures:STDThresholdIgnored', warnId));
+        end
+
+        function testInstancesModeKeepsOnsetMeasuresAndRaisesNoAggregatedWarning(testCase)
+            umt = iBuildValidFixture();
+            warnId = iCollectWarningIds(testCase, umt);
+
+            testCase.verifyFalse(any(startsWith(warnId, ...
+                'Umitoolbox:calculateResponseFeatures:aggregated')));
+            out = iRun(testCase, umt);
+            name = fieldnames(out.data);
+            testCase.verifyEqual(size(out.data.(name{1}).value, 2), 6);
+        end
+
         function testRepetitionsRemainSeparateEventInstances(testCase)
             umt = iBuildValidFixture();
             umt = appendUMTEventInfo(umt, ...
@@ -279,6 +334,41 @@ function [out, warnId, warnMsg] = iRunWarn(testCase, umt)
 lastwarn('', '');
 out = iRun(testCase, umt);
 [warnMsg, warnId] = lastwarn;
+end
+
+function umt = iBuildAggregatedFixture()
+%IBUILDAGGREGATEDFIXTURE Valid fixture whose E axis is aggregated (2 conditions).
+umt = iBuildValidFixture();
+umt = appendUMTEventInfo(umt, ...
+    'eventID', [1; 2], ...
+    'repetitionIndex', [0; 0], ...
+    'eventName', {'A'; 'B'}, ...
+    'eventAxisMode', 'aggregated_repetitions', ...
+    'overwrite', true);
+umt.eventInfo.baselinePeriod = 0.5;
+end
+
+function ids = iCollectWarningIds(testCase, umt, varargin)
+%ICOLLECTWARNINGIDS Identifiers of all warnings raised by one run.
+ids = {};
+candidates = { ...
+    'Umitoolbox:calculateResponseFeatures:aggregatedNoOnset', ...
+    'Umitoolbox:calculateResponseFeatures:aggregatedPeakLatencyNotGated', ...
+    'Umitoolbox:calculateResponseFeatures:STDThresholdIgnored'};
+% Promote one candidate warning at a time to an error to detect whether it
+% is raised during the run.
+for i = 1:numel(candidates)
+    prev = warning('error', candidates{i});
+    restore = onCleanup(@() warning(prev));
+    try
+        iRun(testCase, umt, varargin{:});
+    catch ME
+        if strcmp(ME.identifier, candidates{i})
+            ids{end+1} = candidates{i}; %#ok<AGROW>
+        end
+    end
+    clear restore
+end
 end
 
 function lat = iOnsetLatency(out, iE)

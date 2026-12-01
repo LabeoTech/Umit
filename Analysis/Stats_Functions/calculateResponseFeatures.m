@@ -56,7 +56,16 @@ function outData = calculateResponseFeatures(data, varargin)
 %       - The input must have kind = 'roi'.
 %       - The selected entry must use dimensions {'ROI','T','E'}.
 %       - Shared top-level eventInfo must exist and use
-%         eventAxisMode = 'instances'.
+%         eventAxisMode = 'instances' or 'aggregated_repetitions'.
+%       - Aggregated events (eventAxisMode = 'aggregated_repetitions', e.g.
+%         after apply_aggregate_function): each E slice is a repetition
+%         average, so no baseline standard deviation across repetitions
+%         exists. The output then holds only PeakAmplitude, PeakLatency,
+%         TimeWindowAverageAmplitude and AUCamplitude; OnsetAmplitude and
+%         OnsetLatency are omitted, STD_threshold is ignored, and PeakLatency
+%         is reported for every ROI (not gated by a response threshold).
+%         Warnings aggregatedNoOnset, aggregatedPeakLatencyNotGated and
+%         (if STD_threshold was given) STDThresholdIgnored explain this.
 %       - Each E slice is one event instance and is analyzed independently.
 %         Repetitions are not averaged inside this function; condition-level
 %         aggregation belongs in a subsequent statistics/grouping step.
@@ -145,9 +154,11 @@ assert(isfield(data, 'eventInfo') && isstruct(data.eventInfo), ...
     'Umitoolbox:calculateResponseFeatures:MissingEventInfo', ...
     'Input roi UMT must contain shared top-level eventInfo.');
 
-assert(strcmpi(char(string(data.eventInfo.eventAxisMode)), 'instances'), ...
+eventAxisMode = lower(char(string(data.eventInfo.eventAxisMode)));
+assert(ismember(eventAxisMode, {'instances','aggregated_repetitions'}), ...
     'Umitoolbox:calculateResponseFeatures:InvalidEventAxisMode', ...
-    'Input eventInfo.eventAxisMode must be "instances".');
+    'Input eventInfo.eventAxisMode must be "instances" or "aggregated_repetitions".');
+isAggregated = strcmp(eventAxisMode, 'aggregated_repetitions');
 
 assert(isfield(data.eventInfo, 'baselinePeriod') && ~isempty(data.eventInfo.baselinePeriod), ...
     'Umitoolbox:calculateResponseFeatures:MissingBaselinePeriod', ...
@@ -212,21 +223,51 @@ else
          'duration.']);
 end
 
-featureNames = { ...
-    'PeakAmplitude', ...
-    'PeakLatency', ...
-    'TimeWindowAverageAmplitude', ...
-    'AUCamplitude', ...
-    'OnsetAmplitude', ...
-    'OnsetLatency'};
+if isAggregated
+    % Each E slice is already an average over repetitions. Averaging shrinks
+    % the noise, so the baseline std of an averaged trace is not comparable
+    % to a single-trial threshold: the threshold-based features are skipped.
+    featureNames = { ...
+        'PeakAmplitude', ...
+        'PeakLatency', ...
+        'TimeWindowAverageAmplitude', ...
+        'AUCamplitude'};
+
+    warning('Umitoolbox:calculateResponseFeatures:aggregatedNoOnset', ...
+        ['Input events are aggregated (eventAxisMode = "aggregated_repetitions"). ' ...
+         'The baseline standard deviation across repetitions is not available, ' ...
+         'so the STD-threshold features OnsetAmplitude and OnsetLatency cannot ' ...
+         'be computed and are omitted from the output. Only PeakAmplitude, ' ...
+         'PeakLatency, TimeWindowAverageAmplitude and AUCamplitude are reported.']);
+    warning('Umitoolbox:calculateResponseFeatures:aggregatedPeakLatencyNotGated', ...
+        ['Without the STD threshold, PeakLatency is not gated by a response ' ...
+         'criterion: it is reported for every ROI, even when the trace shows ' ...
+         'no real response (it is then the position of the largest noise ' ...
+         'value in the time window).']);
+    if ~ismember('STD_threshold', p.UsingDefaults)
+        warning('Umitoolbox:calculateResponseFeatures:STDThresholdIgnored', ...
+            ['STD_threshold was specified but is ignored: aggregated events ' ...
+             'have no baseline standard deviation across repetitions.']);
+    end
+else
+    featureNames = { ...
+        'PeakAmplitude', ...
+        'PeakLatency', ...
+        'TimeWindowAverageAmplitude', ...
+        'AUCamplitude', ...
+        'OnsetAmplitude', ...
+        'OnsetLatency'};
+end
 
 nMeasure = numel(featureNames);
 outVals = nan(nROI, nMeasure, nE, 'single');
 
-% Baseline standard deviation of every trial (the onset threshold's spread).
-stdBsln = reshape(std(roiData(:, 1:baselineFrames, :), 0, 2, 'omitnan'), nROI, nE);
-stdBsln = iCorrectFilledFirstTrialStd(stdBsln, roiData(:, 1:baselineFrames, 1), ...
-    data.eventInfo, round(baselinePeriodSec * frameRateHz), frameRateHz);
+if ~isAggregated
+    % Baseline standard deviation of every trial (the onset threshold's spread).
+    stdBsln = reshape(std(roiData(:, 1:baselineFrames, :), 0, 2, 'omitnan'), nROI, nE);
+    stdBsln = iCorrectFilledFirstTrialStd(stdBsln, roiData(:, 1:baselineFrames, 1), ...
+        data.eventInfo, round(baselinePeriodSec * frameRateHz), frameRateHz);
+end
 
 for iEvent = 1:nE
     avgResp = roiData(:, :, iEvent);
@@ -236,7 +277,6 @@ for iEvent = 1:nE
     end
 
     avgBsln = median(avgResp(:, 1:baselineFrames), 2, 'omitnan');
-    thr = avgBsln + STD_threshold .* stdBsln(:, iEvent);
 
     windowResp = avgResp(:, frOn:frOff);
     [peakValue, peakIdxLocal] = max(windowResp, [], 2);
@@ -250,6 +290,17 @@ for iEvent = 1:nE
     aucAmp = iTrapzOmitNaN(windowResp - avgBsln);
     peakAmp = peakValue - avgBsln;
 
+    if isAggregated
+        % No threshold: latency of the window maximum for every ROI.
+        peakLat = single((peakIdx - baselineFrames - 1) / frameRateHz);
+        outVals(:, 1, iEvent) = peakAmp;
+        outVals(:, 2, iEvent) = peakLat;
+        outVals(:, 3, iEvent) = avgAmp;
+        outVals(:, 4, iEvent) = aucAmp;
+        continue
+    end
+
+    thr = avgBsln + STD_threshold .* stdBsln(:, iEvent);
     onsetAmp = nan(nROI, 1, 'single');
     onsetLat = nan(nROI, 1, 'single');
     peakLat = nan(nROI, 1, 'single');
