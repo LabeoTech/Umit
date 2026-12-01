@@ -21,6 +21,10 @@ function outData = calculateResponseFeatures(data, varargin)
 %       TimeWindow_sec   - 'all' or [start end] in seconds relative to
 %                          stimulus onset, where 0 is the first frame after
 %                          the baseline period. Default: 'all'
+%                          In the PipelineManager parameter editor, type
+%                          'all' or the two numbers separated by spaces,
+%                          commas or semicolons, optionally in brackets
+%                          (e.g. [1.2, 2.2], 1.2 2.2, 1.2;2.2).
 %
 %   Output:
 %       outData - ROI UMT structure with one entry using dimensions

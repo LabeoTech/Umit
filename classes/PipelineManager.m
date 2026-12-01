@@ -16352,7 +16352,11 @@ classdef PipelineManager < handle
                             if ~allowedIsText
 
                                 c = uieditfield(gl,'text');
-                                c.Value = char(string(p.value));
+                                if isnumeric(p.value)
+                                    c.Value = mat2str(p.value);
+                                else
+                                    c.Value = char(string(p.value));
+                                end
 
                             elseif isrow(p.allowed)
 
@@ -16431,7 +16435,22 @@ classdef PipelineManager < handle
                             values{ii} = labels(sel);
 
                         else
-                            values{ii} = char(ctrl.Value);
+                            txt = char(ctrl.Value);
+                            % Mixed text/numeric spec, e.g. {'all',[0 Inf]}: a
+                            % typed numeric vector such as "[0 1]" or "0, 1"
+                            % must reach the validator as numbers, not text.
+                            if iscell(p.allowed) && ~obj.isUnrestrictedAllowedSpec(p.allowed) ...
+                                    && any(cellfun(@(x) isnumeric(x) && ~isempty(x), p.allowed)) ...
+                                    && ~any(strcmpi(strtrim(txt), cellfun(@char, ...
+                                    p.allowed(cellfun(@(x) ischar(x) || (isstring(x) && isscalar(x)), p.allowed)), ...
+                                    'UniformOutput', false)))
+                                tokens = strsplit(strtrim(regexprep(txt, '[\[\],;]', ' ')));
+                                nums = str2double(tokens);
+                                if numel(nums) > 1 && ~any(isnan(nums))
+                                    txt = nums;
+                                end
+                            end
+                            values{ii} = txt;
                         end
                 end
             end

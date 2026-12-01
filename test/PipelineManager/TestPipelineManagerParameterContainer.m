@@ -112,6 +112,21 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerPa
             testCase.verifyEqual(statusLabel.Text, 'Parameters: set');
         end
 
+        function mixedSpecAcceptsTypedNumericVector(testCase)
+            [pm, tag] = testCase.newPipeline();
+            pm.setParameters(tag, testCase.Panel);
+            panel = testCase.Panel;
+
+            exposure = findall(panel, 'Type', 'uieditfield');
+            exposure.Value = '[0 1]';
+            applyBtn = iFindButton(panel, 'Apply');
+            applyBtn.ButtonPushedFcn(applyBtn, []);
+
+            node = pm.nodes(strcmp({pm.nodes.name}, tag));
+            values = iParameterValues(node);
+            testCase.verifyEqual(values.Exposure, [0 1]);
+        end
+
         function invalidValueLeavesNodeUnchanged(testCase)
             [pm, tag] = testCase.newPipeline();
             pm.setParameters(tag, testCase.Panel, 'AppliedFcn', @(t) testCase.logApplied(t));
