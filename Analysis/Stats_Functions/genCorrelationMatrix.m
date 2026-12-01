@@ -250,7 +250,13 @@ function roiSet = iLoadROISet(roiFile, SaveFolder)
 %ILOADROISET Resolve and load a UMIT .roi file into names, masks, and size.
 
 roiFile = char(string(roiFile));
-if ~isfile(roiFile)
+roiFolder = fileparts(roiFile);
+if isempty(roiFolder)
+    % A bare file name is resolved inside SaveFolder only. Testing it as
+    % given would search MATLAB's current folder and path first and could
+    % silently load another dataset's ROI file.
+    roiFile = fullfile(SaveFolder, roiFile);
+elseif ~isfile(roiFile)
     roiFile = fullfile(SaveFolder, roiFile);
 end
 

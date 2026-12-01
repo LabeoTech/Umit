@@ -239,6 +239,21 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
                 'Umitoolbox:genCorrelationMatrix:MissingROIFile');
         end
 
+        function testBareRoiNameIsNotResolvedFromCurrentFolder(testCase)
+            % A myROI.roi in MATLAB's current folder must not stand in for a
+            % missing myROI.roi in SaveFolder.
+            [imgData, roiA, roiB] = iBuildTwoIdenticalSinglePixelROIs();
+            saveFolder = iSaveROIs(testCase, [roiA, roiB], [3 5]);
+            datFile = iWriteDat(saveFolder, imgData);
+            emptySaveFolder = fullfile(testCase.TempFolder, 'noRoiHere');
+            mkdir(emptySaveFolder);
+            testCase.applyFixture( ...
+                matlab.unittest.fixtures.CurrentFolderFixture(saveFolder));
+
+            testCase.verifyError(@() genCorrelationMatrix(datFile, emptySaveFolder), ...
+                'Umitoolbox:genCorrelationMatrix:MissingROIFile');
+        end
+
         function testDegenerateROIGuardOnEmptyMask(testCase)
             imageSizeYX = [4 6];
             Nt = 10;

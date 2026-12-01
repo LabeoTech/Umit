@@ -248,6 +248,19 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGetDataFromROI < 
                 'Umitoolbox:getDataFromROI:MissingROIFile');
         end
 
+        function testBareRoiNameIsNotResolvedFromCurrentFolder(testCase)
+            % A myROI.roi in MATLAB's current folder must not stand in for a
+            % missing myROI.roi in SaveFolder.
+            umt = iBuildYXTImage(testCase.ImageSizeYX, testCase.NFrames);
+            emptySaveFolder = fullfile(testCase.TempFolder, 'noRoiHere');
+            mkdir(emptySaveFolder);
+            testCase.applyFixture( ...
+                matlab.unittest.fixtures.CurrentFolderFixture(testCase.TempFolder));
+
+            testCase.verifyError(@() getDataFromROI(umt, emptySaveFolder), ...
+                'Umitoolbox:getDataFromROI:MissingROIFile');
+        end
+
         function testPreRoiFileIsRejected(testCase)
             umt = iBuildYXTImage(testCase.ImageSizeYX, testCase.NFrames);
 
