@@ -120,22 +120,42 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMapping < 
             end
         end
 
-        function testArrayThatFitsInRAMIsFilteredWhole(testCase)
-            % With ample RAM an array takes the single-STDFILT path: the map
-            % is the plain whole-array algorithm.
+        function testArrayThatFitsInRAMIsTheMeanWindowContrast(testCase)
+            % With ample RAM an array takes the whole-array path: the map is
+            % the mean over time of K = std / mean over the same window,
+            % checked against an independent implementation (STDFILT /
+            % MOVSTD and MOVMEAN).
             arr = iArray(testCase);
-            dat = arr ./ mean(arr, 3, 'omitnan');
-            kernels = struct('Spatial', single(fspecial('disk', 2) > 0), ...
-                'Temporal', ones(1, 1, 5, 'single'));
 
             for sType = {'Spatial', 'Temporal'}
-                expected = single(mean(stdfilt(dat, kernels.(sType{1})), 3, 'omitnan'));
+                expected = iReferenceMap(arr, sType{1});
                 out = loadData(SpeckleMapping(testCase.TempFolder, arr, 'sType', sType{1}, 'bSaveMap', false, 'bLogScale', false));
 
-                testCase.verifyEqual(out, expected, ...
+                testCase.verifyEqual(out, expected, 'RelTol', single(1e-5), ...
                     sprintf('Whole-array map differs for sType=%s.', sType{1}));
             end
         end
+
+        function testMapMatchesTheContrastOfRunBloodFlow(testCase)
+            % SpeckleMapping and run_BloodFlow share one K: the map is the
+            % mean over time of the K behind run_BloodFlow's flow
+            % (flow = 1 / (T K^2)) for the same window (5).
+            T = double(loadMetaData(fullfile(testCase.TempFolder, 'speckle.dat')) ...
+                .exposureMsec) / 1000;
+
+            for sType = {'Spatial', 'Temporal'}
+                map = loadData(SpeckleMapping(testCase.TempFolder, 'speckle.dat', ...
+                    'sType', sType{1}, 'bSaveMap', false, 'bLogScale', false));
+                flow = loadData(run_BloodFlow(testCase.TempFolder, 'speckle.dat', ...
+                    'sType', sType{1}, 'KernelSize', 5));
+                K = 1 ./ sqrt(T * double(flow));
+
+                testCase.verifyEqual(map, single(mean(K, 3, 'omitnan')), ...
+                    'RelTol', single(1e-4), ...
+                    sprintf('Map and flow contrast differ for sType=%s.', sType{1}));
+            end
+        end
+
 
         function testDoubleArrayMatchesSingleArray(testCase)
             % Array input is converted to single chunk by chunk.
@@ -163,4 +183,22 @@ end
 function arr = iArray(testCase)
 %IARRAY The fixture recording as an in-RAM Y-X-T array.
 arr = loadData(fullfile(testCase.TempFolder, 'speckle.dat'));
+end
+
+function map = iReferenceMap(arr, sType)
+%IREFERENCEMAP Mean over time of K = std / mean over the same window.
+%   Window: a disk of diameter 5 (Spatial; the intensity is first divided by
+%   its recording mean) or 5 consecutive frames (Temporal), from MATLAB
+%   functions independent of speckleContrast.
+I = double(arr);
+if strcmpi(sType, 'Spatial')
+    nhood = fspecial('disk', 2) > 0;
+    n = I ./ mean(I, 3, 'omitnan') - 1;
+    K = stdfilt(n, nhood) ./ (1 + imfilter(n, nhood / nnz(nhood), 'symmetric'));
+else
+    Ip = padarray(I, [0 0 2], 'symmetric');
+    K = movstd(Ip, 5, 0, 3, 'Endpoints', 'discard') ...
+        ./ movmean(Ip, 5, 3, 'Endpoints', 'discard');
+end
+map = single(mean(K, 3, 'omitnan'));
 end

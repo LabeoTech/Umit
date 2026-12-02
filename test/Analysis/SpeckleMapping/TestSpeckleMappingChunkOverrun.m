@@ -10,10 +10,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingChu
     %
     % With TOTAL=10000, AVAILABLE=1900 against a 12x16x10 (non-square) single-precision
     % fixture, all three RAM-safe chunking calls in SpeckleMapping.m
-    % overshoot (nChunks vs. ceil(N/chunkSize)):
+    % overshoot (nChunks vs. ceil(N/chunkSize)); the exact counts depend on
+    % the peak-memory factors of the passes (1, 20 and 24 since the contrast
+    % is computed in double precision):
     %   Pass 1:            nChunks=9,   chunkT=2, actually needed=5
-    %   'spatial' Pass 2:  nChunks=86,  chunkT=1, actually needed=10
-    %   'temporal' Pass 2: nChunks=231, chunkX=1, actually needed=16
+    %   'spatial' Pass 2:  more than Nt chunks, chunkT=1, actually needed=10
+    %   'temporal' Pass 2: more than Nx chunks, chunkX=1, actually needed=16
     % Before the fix, the last loop iteration(s) read/index past the data
     % (negative frame count on the Pass-1/spatial arithmetic paths, or an
     % empty xIdx reaching spatialSlabIO's x0 = xIdx(1) on the temporal
@@ -121,15 +123,23 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpeckleMappingChu
 
         function testChunkedArrayMatchesWholeArrayAlgorithm(testCase)
             % Under the forced RAM shortage an array no longer fits whole and
-            % is chunked; the map must still equal the whole-array STDFILT
-            % algorithm (computed here directly).
+            % is chunked; the map must still equal the mean over time of
+            % K = std / mean over the same window, computed here directly
+            % with functions independent of speckleContrast.
             arr = iArray(testCase);
-            dat = arr ./ mean(arr, 3, 'omitnan');
-            kernels = struct('spatial', single(fspecial('disk', 2) > 0), ...
-                'temporal', ones(1, 1, 5, 'single'));
+            I = double(arr);
 
             for sType = {'spatial', 'temporal'}
-                expected = single(mean(stdfilt(dat, kernels.(sType{1})), 3, 'omitnan'));
+                if strcmp(sType{1}, 'spatial')
+                    nhood = fspecial('disk', 2) > 0;
+                    n = I ./ mean(I, 3, 'omitnan') - 1;
+                    K = stdfilt(n, nhood) ./ (1 + imfilter(n, nhood / nnz(nhood), 'symmetric'));
+                else
+                    Ip = padarray(I, [0 0 2], 'symmetric');
+                    K = movstd(Ip, 5, 0, 3, 'Endpoints', 'discard') ...
+                        ./ movmean(Ip, 5, 3, 'Endpoints', 'discard');
+                end
+                expected = single(mean(K, 3, 'omitnan'));
                 out = loadData(SpeckleMapping(testCase.TempFolder, arr, 'sType', sType{1}, 'bSaveMap', false, 'bLogScale', false));
 
                 testCase.verifyEqual(out, expected, ...
