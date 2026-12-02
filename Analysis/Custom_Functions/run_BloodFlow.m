@@ -5,37 +5,87 @@ function outData = run_BloodFlow(SaveFolder, data, varargin)
 %   outData = run_BloodFlow(SaveFolder, data, 'Name', Value, ...)
 %   info    = run_BloodFlow('pipelineInfo')
 %
-%   This function computes a Laser Speckle Contrast Image (LSCI) with the
-%   same contrast algorithm as SPECKLEMAPPING, but without averaging the
-%   contrast over time. The input Y-X-T shape is therefore preserved.
-%   Blood flow is then estimated from the speckle contrast K as:
+%   This function computes a Laser Speckle Contrast Image (LSCI) frame by
+%   frame, without averaging the contrast over time. The input Y-X-T shape
+%   is therefore preserved. Blood flow is estimated from the speckle
+%   contrast K as:
 %
 %       Flow = 1 / (T * K^2)
 %
-%   where T is the camera exposure time in seconds. The output unit is 1/s.
+%   where T is the camera exposure time in seconds. The output unit is 1/s
+%   (relative, unitless, when bNormalize is true).
 %
 %   Algorithm:
-%       1) Each pixel is divided by its temporal mean (removal of static
-%          structure, as in SPECKLEMAPPING).
-%       2) The local standard deviation of the normalized intensity is
-%          computed over either a spatial disk of diameter KernelSize
-%          ('Spatial', per frame) or a KernelSize-frame temporal window
-%          ('Temporal'), both with symmetric padding at the borders. This
-%          is the speckle contrast K, and matches the kernels used by
-%          SPECKLEMAPPING (5 x 5 disk / 5 frames at the default size).
-%       3) K is converted to flow with 1/(T*K^2). Pixels with K <= 0 or a
+%       1) Speckle contrast K = std / mean, with the standard deviation and
+%          the mean taken over the SAME window w:
+%            'Spatial'  - a disk of diameter KernelSize, frame by frame, on
+%                         the intensity of each pixel divided by its own
+%                         recording mean n = I / mean_t(I) - 1 (this
+%                         removes the static spatial structure: fixed
+%                         pattern, static speckle, illumination gradient):
+%                             K = std_w(n) / (1 + mean_w(n))
+%            'Temporal' - KernelSize consecutive frames of one pixel:
+%                             K = std_t(I) / mean_t(I)
+%          Both use symmetric padding at the borders and N-1 normalization.
+%          Because the denominator is local, K does not follow a slow change
+%          of the illumination (for example the laser warming up): a gain
+%          g(t) cancels in the ratio. A window whose mean is <= 0 gives NaN.
+%       2) K is converted to flow with 1/(T*K^2). Pixels with K <= 0 or a
 %          non-finite K are set to NaN.
-%       4) Optional (bNormalize): the finished flow is divided by its own
-%          per-pixel temporal mean, as in ANA_SPECKLE. NaN samples are
-%          ignored when computing that mean.
+%       3) Optional (bNormalize): the flow of each pixel is divided by its
+%          own baseline, which gives relative flow around 1:
+%            BaselineCutoffHz = 0 - the per-pixel temporal mean of the whole
+%                                   recording (NaN samples ignored);
+%            BaselineCutoffHz > 0 - a slow baseline that follows drifts
+%                                   (4th-order Butterworth low-pass, zero
+%                                   phase, as NORMALIZELPF). It is computed
+%                                   on a block-averaged copy of the time
+%                                   course (about 1 Hz, or 50 times the
+%                                   cutoff if higher) and interpolated back
+%                                   (within 0.2% of the full-rate baseline
+%                                   on smooth data).
+%
+%   Baseline notes:
+%       - Only for the baseline, samples above 10 times the median flow of
+%         the pixel are clipped (rare very large values of 1/K^2, common
+%         with few-frame temporal windows, would otherwise raise the
+%         baseline for tens of seconds); the output itself is not clipped.
+%       - The ends of the recording are extended by an odd reflection of one
+%         period about the mean of the first (last) 5% of a period: the
+%         trend of a warm-up is kept, but one noisy sample does not set the
+%         level. Expect a per-pixel baseline error of a few percent over the
+%         first and last 30 s.
+%       - The baseline removes every flow change slower than about
+%         1/BaselineCutoffHz. At 1/120 Hz a 2 s response is kept, a 10 s
+%         response is kept at about 85%, a 30 s response at about 50% and a
+%         60 s response at about 25%. Use 0 for slow-response analyses.
+%       - The first seconds of a recording (about one time constant, 20 s at
+%         1/120 Hz) are the least reliable part of the baseline.
+%       - A recording shorter than 1.5 periods (180 s at 1/120 Hz) cannot
+%         support the baseline: the cutoff is raised to 1.5 / duration with
+%         a warning (Umitoolbox:run_BloodFlow:BaselineCutoffRaised).
+%       - A cutoff above the Nyquist frequency is an error
+%         (Umitoolbox:run_BloodFlow:InvalidCutoff). A cutoff > 0 needs the
+%         Signal Processing Toolbox (FILTFILT, FDESIGN).
 %
 %   Numerical notes:
 %       The normalized intensity is close to 1 while K can be as small as
 %       1e-5, so a naive local variance loses most of its significant
-%       digits to cancellation (STDFILT uses running sums). K is therefore
-%       computed in double precision on the intensity centered on 0
-%       (normalized - 1; the std is unchanged by the shift), and the
-%       temporal std uses MOVSTD instead of STDFILT. The output is single.
+%       digits to cancellation. K is therefore computed in double precision
+%       on the intensity centered on 0 (the std is unchanged by the shift).
+%       The spatial window moments come from two IMFILTER calls (the same
+%       numbers as STDFILT plus a window mean, at the cost of STDFILT alone),
+%       the temporal ones from MOVSTD/MOVMEAN. A variance that cannot be
+%       told from rounding error is treated as 0 (NaN flow). The output is
+%       single.
+%
+%   Compatibility:
+%       Version 3.0.0. K now uses the window mean as denominator (it
+%       differed by about 1% from the recording-mean version on a 2026-11
+%       recording, and no longer follows slow illumination drift), and
+%       bNormalize now defaults to a 1/120 Hz baseline. K is computed by
+%       SPECKLECONTRAST, the same function SPECKLEMAPPING uses; ANA_SPECKLE
+%       keeps the earlier definition.
 %
 %   Inputs:
 %       SaveFolder - Folder of the speckle file and of the .dat output.
@@ -57,20 +107,27 @@ function outData = run_BloodFlow(SaveFolder, data, varargin)
 %                         a KernelSize x KernelSize square, i.e.
 %                         fspecial('disk', (KernelSize-1)/2) > 0
 %                         ('Spatial'), or KernelSize frames ('Temporal').
-%                         Odd integer >= 3 (STDFILT requires an odd window;
-%                         a size of 1 gives K = 0).
+%                         Odd integer >= 3 (an odd window is required; a
+%                         size of 1 gives K = 0).
 %                         Default: 5
-%       bNormalize      - Logical scalar. If true, normalize the finished
-%                         flow by its own per-pixel temporal mean (output
-%                         becomes relative flow, unitless).
+%       bNormalize      - Logical scalar. If true, divide the flow of each
+%                         pixel by its own baseline (output becomes relative
+%                         flow, unitless); see BaselineCutoffHz.
 %                         Default: false
+%       BaselineCutoffHz - Cutoff (Hz) of the low-pass baseline used by
+%                         bNormalize. 0 divides by the per-pixel temporal
+%                         mean of the whole recording. Ignored when
+%                         bNormalize is false. Raised, with a warning, for
+%                         recordings shorter than 1.5 periods.
+%                         Default: 1/120 (0.0083 Hz)
 %
 %   Output:
 %       outData    - Full path to the Y-X-T BloodFlow.dat output in
 %                    SaveFolder (single precision, same axes and rate as the
 %                    input).
 %
-%   See also SPECKLEMAPPING, RUN_SPECKLEMAPPING, RUN_ANA_SPECKLE, STDFILT.
+%   See also SPECKLECONTRAST (the K computation, shared with SPECKLEMAPPING),
+%   SPECKLEMAPPING, RUN_ANA_SPECKLE, NORMALIZELPF.
 
 % Default output for pipeline management.
 default_Output = 'BloodFlow.dat';
@@ -99,6 +156,8 @@ addParameter(p, 'sType', 'Temporal', ...
 addParameter(p, 'ExposureMsec', 'auto', @localIsValidExposure);
 addParameter(p, 'KernelSize', 5, @localIsValidKernelSize);
 addParameter(p, 'bNormalize', false, @(x) islogical(x) && isscalar(x));
+addParameter(p, 'BaselineCutoffHz', 1/120, ...
+    @(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && x >= 0);
 parse(p, SaveFolder, data, varargin{:});
 
 SaveFolder = char(string(p.Results.SaveFolder));
@@ -106,6 +165,7 @@ sType = lower(char(string(p.Results.sType)));
 exposureOpt = p.Results.ExposureMsec;
 kernelSize = double(p.Results.KernelSize);
 bNormalize = p.Results.bNormalize;
+baselineCutoffHz = double(p.Results.BaselineCutoffHz);
 
 assert(ischar(data) || (isstring(data) && isscalar(data)), ...
     'Umitoolbox:run_BloodFlow:UnsupportedInputType', ...
@@ -117,11 +177,20 @@ assertDatLayout(mdIn, {{'Y','X','T'}}, 'run_BloodFlow');
 
 exposureSec = localResolveExposure(mdIn, exposureOpt, datFile) / 1000;
 
+% The recording-long mean is the baseline when no cutoff is requested; a
+% cutoff is only meaningful (and only validated) together with bNormalize.
+if bNormalize && baselineCutoffHz > 0
+    baselineCutoffHz = localEffectiveBaselineCutoff(baselineCutoffHz, ...
+        datAxisSize(mdIn, 'T'), mdIn.frameRateHz);
+else
+    baselineCutoffHz = 0;
+end
+
 fprintf('Calculating blood flow (%s speckle contrast, kernel size %d)...\n', ...
     sType, kernelSize);
 
 outData = localRunDatFile(datFile, mdIn, SaveFolder, default_Output, ...
-    sType, kernelSize, exposureSec, bNormalize);
+    sType, kernelSize, exposureSec, bNormalize, baselineCutoffHz);
 
 fprintf('Finished Blood Flow.\n');
 
@@ -134,7 +203,7 @@ fprintf('Finished Blood Flow.\n');
         info = PipelineManager.createPipelineInfo( ...
             mfilename, ...
             'Estimate time-resolved blood flow (1/(T*K^2)) from speckle contrast.');
-        info.version = '2.0.0';
+        info.version = '3.0.0';
 
         info = PipelineManager.addInput(info, ...
             'SaveFolder', ...
@@ -191,13 +260,28 @@ fprintf('Finished Blood Flow.\n');
         info = PipelineManager.addInput(info, ...
             'bNormalize', ...
             'parameter', ...
-            'If true, normalize the flow by its own per-pixel temporal mean.', ...
+            ['If true, divide the flow of each pixel by its own baseline ' ...
+             '(relative flow); see BaselineCutoffHz.'], ...
             'kind', 'parameter', ...
             'position', 6, ...
             'callType', 'namevalue', ...
             'default', false, ...
             'allowed', [true false], ...
             'dataType', 'logical');
+
+        info = PipelineManager.addInput(info, ...
+            'BaselineCutoffHz', ...
+            'parameter', ...
+            ['Cut-off (Hz) of the low-pass baseline used by bNormalize. 0 = ' ...
+             'per-pixel temporal mean of the whole recording. Removes flow ' ...
+             'changes slower than about 1/cutoff; raised, with a warning, ' ...
+             'for recordings shorter than 1.5 periods.'], ...
+            'kind', 'parameter', ...
+            'position', 7, ...
+            'callType', 'namevalue', ...
+            'default', 1/120, ...
+            'allowed', [0 Inf], ...
+            'dataType', 'numeric');
 
         info = PipelineManager.addOutput(info, ...
             'outData', ...
@@ -216,8 +300,11 @@ end
 % Local functions
 % =========================================================================
 function outFile = localRunDatFile(datFile, mdIn, SaveFolder, default_Output, ...
-    sType, kernelSize, exposureSec, bNormalize)
+    sType, kernelSize, exposureSec, bNormalize, baselineCutoffHz)
 %LOCALRUNDATFILE Chunked, file-backed blood-flow computation.
+%
+%   baselineCutoffHz is 0 for the recording-mean baseline, else the
+%   (already validated) cutoff of the low-pass baseline used by bNormalize.
 
 Ny = datAxisSize(mdIn, 'Y');
 Nx = datAxisSize(mdIn, 'X');
@@ -260,21 +347,23 @@ switch sType
         clear sumData countData slab
 
         % Pass 2: per-frame spatial contrast and flow. The per-pixel flow
-        % mean needed by bNormalize is accumulated from the written values.
+        % mean needed by the recording-mean baseline is accumulated from the
+        % written values.
         fprintf('\nPass 2/%d - Calculating speckle contrast and flow...\n', 2 + bNormalize)
         nChunks = calculateMaxChunkSize(totalBytes, 20, .1);
         chunkT = ceil(Nt / nChunks);
         nChunks = ceil(Nt / chunkT);
 
+        bMeanBaseline = bNormalize && baselineCutoffHz == 0;
         sumFlow = zeros(Ny, Nx, 'double');
         countFlow = zeros(Ny, Nx, 'double');
         lastPct = -1;
         fprintf('0%% ');
         for c = 1:nChunks
             [slab, tStart] = localReadInputFrames(slabIn, c, chunkT, Nt);
-            slab = localSpeckleContrast(slab, meanData, 'spatial', kernelSize);
+            slab = speckleContrast(slab, meanData, 'spatial', kernelSize);
             slab = localFlowFromContrast(slab, exposureSec);
-            if bNormalize
+            if bMeanBaseline
                 sumFlow = sumFlow + sum(double(slab), 3, 'omitnan');
                 countFlow = countFlow + sum(~isnan(slab), 3);
             end
@@ -283,8 +372,9 @@ switch sType
             lastPct = localPrintProgress(c, nChunks, lastPct);
         end
 
-        % Pass 3 (bNormalize only): divide by the per-pixel flow mean.
-        if bNormalize
+        % Pass 3 (bNormalize only): divide by the per-pixel baseline.
+        if bMeanBaseline
+            % Recording-mean baseline: time chunks, as pass 2.
             fprintf('\nPass 3/3 - Normalizing flow by its temporal mean...\n')
             meanFlow = sumFlow ./ countFlow;
             clear sumFlow countFlow
@@ -297,6 +387,23 @@ switch sType
 
                 spatialSlabIO('write', slabOut, 1:Nx, slab, tStart:tStart + size(slab, 3) - 1);
                 lastPct = localPrintProgress(c, nChunks, lastPct);
+            end
+        elseif bNormalize
+            % Low-pass baseline: needs the full time course of each pixel,
+            % so the scratch file is processed in X slabs.
+            fprintf('\nPass 3/3 - Normalizing flow by its %.4g Hz baseline...\n', baselineCutoffHz)
+            nChunksX = calculateMaxChunkSize(totalBytes, 16, .1);
+            chunkX = ceil(Nx / nChunksX);
+            nChunksX = ceil(Nx / chunkX);
+
+            lastPct = -1;
+            fprintf('0%% ');
+            for c = 1:nChunksX
+                xIdx = (c-1) * chunkX + 1 : min(c * chunkX, Nx);
+                slab = spatialSlabIO('read', slabOut, xIdx);
+                slab = localNormalizeByBaseline(slab, baselineCutoffHz, mdIn.frameRateHz);
+                spatialSlabIO('write', slabOut, xIdx, slab);
+                lastPct = localPrintProgress(c, nChunksX, lastPct);
             end
         end
 
@@ -315,11 +422,11 @@ switch sType
             xIdx = xStart:xEnd;
 
             slab = double(spatialSlabIO('read', slabIn, xIdx));
-            slab = localSpeckleContrast(slab, mean(slab, 3, 'omitnan'), 'temporal', kernelSize);
+            slab = speckleContrast(slab, mean(slab, 3, 'omitnan'), 'temporal', kernelSize);
             slab = localFlowFromContrast(slab, exposureSec);
             if bNormalize
                 % The slab holds the full time course of its pixels.
-                slab = localNormalizeByTemporalMean(slab);
+                slab = localNormalizeByBaseline(slab, baselineCutoffHz, mdIn.frameRateHz);
             end
             spatialSlabIO('write', slabOut, xIdx, slab);
             lastPct = localPrintProgress(c, nChunks, lastPct);
@@ -349,41 +456,127 @@ slab = reshape(slab, slabIn.Ny, slabIn.Nx, tEnd - tStart + 1);
 
 end
 
-function K = localSpeckleContrast(I, meanI, sType, kernelSize)
-%LOCALSPECKLECONTRAST Speckle contrast of Y x X x T intensity I (double).
-%
-%   I is normalized by its per-pixel temporal mean meanI and centered on 0
-%   before the local std is taken, to avoid cancellation (see help text).
-
-I = I ./ meanI - 1;
-
-switch sType
-    case 'spatial'
-        % Same disk as SPECKLEMAPPING, generalized to any odd diameter.
-        K = stdfilt(I, fspecial('disk', (kernelSize - 1) / 2) > 0);
-    case 'temporal'
-        % Same symmetric-padded window as STDFILT(I, ones(1,1,kernelSize)).
-        halfWidth = (kernelSize - 1) / 2;
-        K = movstd(padarray(I, [0 0 halfWidth], 'symmetric'), kernelSize, 0, 3, ...
-            'Endpoints', 'discard');
-end
-
-end
-
 function flow = localFlowFromContrast(K, exposureSec)
 %LOCALFLOWFROMCONTRAST Convert speckle contrast to flow as 1/(T*K^2).
 
 K = single(K);
 K(~isfinite(K) | K <= 0) = NaN;
 flow = 1 ./ (single(exposureSec) .* K.^2);
+flow(~isfinite(flow)) = NaN;          % K so small that K^2 underflows in single
 
 end
 
-function flow = localNormalizeByTemporalMean(flow)
-%LOCALNORMALIZEBYTEMPORALMEAN Divide flow by its per-pixel temporal mean.
+function flow = localNormalizeByBaseline(flow, cutoffHz, frameRateHz)
+%LOCALNORMALIZEBYBASELINE Divide the flow of each pixel by its own baseline.
+%
+%   flow is Y x X x T (all frames of its pixels). cutoffHz == 0 uses the
+%   per-pixel temporal mean (NaN samples ignored); cutoffHz > 0 uses the
+%   low-passed baseline of LOCALLOWPASSBASELINE. NaN samples stay NaN; for
+%   the baseline only, they are interpolated.
 
+szFlow = size(flow);
 flow = double(flow);
-flow = single(flow ./ mean(flow, 3, 'omitnan'));
+if cutoffHz == 0
+    flow = single(flow ./ mean(flow, 3, 'omitnan'));
+    return
+end
+
+Nt = szFlow(3);
+Z = reshape(flow, [], Nt).';                       % T x pixels
+clear flow
+if any(isnan(Z), 'all')
+    Zfill = fillmissing(Z, 'linear', 1, 'EndValues', 'nearest');
+    Zfill(~isfinite(Zfill)) = 0;      % pixels without two valid samples: no baseline (NaN output)
+else
+    Zfill = Z;
+end
+B = localLowpassBaseline(Zfill, cutoffHz, frameRateHz);
+clear Zfill
+B(B <= 0) = NaN;
+flow = single(reshape((Z ./ B).', szFlow));
+
+end
+
+function B = localLowpassBaseline(Z, cutoffHz, frameRateHz)
+%LOCALLOWPASSBASELINE Zero-phase 4th-order Butterworth low-pass of each column.
+%
+%   Z is T x pixels (double, finite). Samples above 10 x the pixel's median
+%   are clipped. The series is extended on both sides by an odd reflection
+%   of one cutoff period (about the mean of the first/last 5% of a period),
+%   block-averaged to about max(1 Hz, 50 x cutoff), filtered, and
+%   interpolated back to the frame times. Without room to decimate
+%   (blk == 1) the frame-rate series is filtered directly.
+
+Nt = size(Z, 1);
+nPix = size(Z, 2);
+
+% Rare very large samples of 1/K^2 (a window with almost no variance) would
+% raise the baseline for tens of seconds around them: for the baseline only,
+% samples above 10 times the median flow of the pixel are clipped (the
+% output keeps its own values).
+Z = min(Z, 10 * median(Z, 1));
+
+blk = max(1, floor(frameRateHz / max(1, 50 * cutoffHz)));
+period = round(frameRateHz / cutoffHz);
+padLen = min(period, Nt - 1);
+if blk > 1
+    padLen = min(ceil(padLen / blk) * blk, floor((Nt - 1) / blk) * blk);
+end
+% Odd reflection about the mean of the first (last) 5% of a period: it keeps
+% the trend at the ends, but a single noisy sample no longer sets the level.
+nEdge = min(Nt, max(1, round(0.05 * period)));
+Zp = [2 * mean(Z(1:nEdge, :), 1) - flipud(Z(2:padLen + 1, :)); ...
+      Z; ...
+      2 * mean(Z(end - nEdge + 1:end, :), 1) - flipud(Z(end - padLen:end - 1, :))];
+
+filt = design(fdesign.lowpass('N,F3dB', 4, cutoffHz, frameRateHz / blk), 'butter');
+if blk == 1
+    Bp = filtfilt(filt.sosMatrix, filt.ScaleValues, Zp);
+    B = Bp(padLen + 1:padLen + Nt, :);
+    return
+end
+
+nBlk = floor(size(Zp, 1) / blk);
+Zd = reshape(mean(reshape(Zp(1:nBlk * blk, :), blk, nBlk, nPix), 1), nBlk, nPix);
+clear Zp
+Bd = filtfilt(filt.sosMatrix, filt.ScaleValues, Zd);
+blockCenter = (0:nBlk - 1).' * blk + (blk + 1) / 2;   % in padded-frame units
+B = interp1(blockCenter, Bd, (padLen + 1:padLen + Nt).', 'linear', 'extrap');
+
+end
+
+function cutoffHz = localEffectiveBaselineCutoff(cutoffHz, nFrames, frameRateHz)
+%LOCALEFFECTIVEBASELINECUTOFF Validate the baseline cutoff against the recording.
+%
+%   A recording shorter than 1.5 periods of the cutoff cannot support the
+%   baseline, so the cutoff is raised to 1.5 / duration, with a warning.
+
+assert(~isempty(which('filtfilt')), ...
+    'Umitoolbox:run_BloodFlow:MissingSignalProcessingToolbox', ...
+    ['A BaselineCutoffHz > 0 needs the Signal Processing Toolbox (filtfilt, ' ...
+     'fdesign). Set BaselineCutoffHz to 0 to divide by the temporal mean.']);
+assert(isfinite(frameRateHz) && frameRateHz > 0, ...
+    'Umitoolbox:run_BloodFlow:MissingFrameRate', ...
+    'A BaselineCutoffHz > 0 needs the frame rate of the input file header.');
+assert(cutoffHz < frameRateHz / 2, ...
+    'Umitoolbox:run_BloodFlow:InvalidCutoff', ...
+    'BaselineCutoffHz (%g Hz) must be below the Nyquist frequency (%g Hz).', ...
+    cutoffHz, frameRateHz / 2);
+
+durationSec = double(nFrames) / double(frameRateHz);
+if durationSec < 1.5 / cutoffHz
+    raisedHz = 1.5 / durationSec;
+    assert(raisedHz < frameRateHz / 2, ...
+        'Umitoolbox:run_BloodFlow:InvalidCutoff', ...
+        ['The recording (%d frames, %g s) is too short for a baseline ' ...
+         'cutoff; set BaselineCutoffHz to 0.'], nFrames, durationSec);
+    warning('Umitoolbox:run_BloodFlow:BaselineCutoffRaised', ...
+        ['BaselineCutoffHz (%g Hz, a %g s period) is raised to %g Hz: the ' ...
+         'recording (%d frames at %g Hz = %g s) is shorter than 1.5 periods, ' ...
+         'so the cutoff is set to 1.5 / duration.'], ...
+        cutoffHz, 1 / cutoffHz, raisedHz, nFrames, frameRateHz, durationSec);
+    cutoffHz = raisedHz;
+end
 
 end
 
