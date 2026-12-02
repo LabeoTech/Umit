@@ -84,8 +84,9 @@ function outData = run_BloodFlow(SaveFolder, data, varargin)
 %       differed by about 1% from the recording-mean version on a 2026-11
 %       recording, and no longer follows slow illumination drift), and
 %       bNormalize now defaults to a 1/120 Hz baseline. K is computed by
-%       SPECKLECONTRAST, the same function SPECKLEMAPPING uses; ANA_SPECKLE
-%       keeps the earlier definition.
+%       SPECKLECONTRAST, the same function SPECKLEMAPPING uses. ANA_SPECKLE
+%       has its own contrast (smoothed window mean and std) and flow model and
+%       is unchanged.
 %
 %   Inputs:
 %       SaveFolder - Folder of the speckle file and of the .dat output.
