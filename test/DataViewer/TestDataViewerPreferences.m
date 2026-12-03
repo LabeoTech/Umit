@@ -280,6 +280,72 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDataViewerPrefere
                 'AppliedPreferences'), saved);
         end
 
+        function testShowColorbarDefaultsOnAndRejectsNonLogical(testCase)
+            testCase.verifyTrue(DataViewerPreferences.defaults().showColorbar);
+
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            testCase.writePreferences(preferencesFolder, struct( ...
+                'schemaVersion', 1, ...
+                'dataViewer', struct('showColorbar', 'no')));
+            preferences = DataViewerPreferences.load( ...
+                'PreferencesFolder', preferencesFolder);
+            testCase.verifyTrue(preferences.showColorbar);
+
+            % An older file without the field keeps the colorbar shown.
+            testCase.writePreferences(preferencesFolder, struct( ...
+                'schemaVersion', 1, ...
+                'dataViewer', struct('defaultColormap', 'parula')));
+            preferences = DataViewerPreferences.load( ...
+                'PreferencesFolder', preferencesFolder);
+            testCase.verifyTrue(preferences.showColorbar);
+        end
+
+        function testShowColorbarPersistsAndResets(testCase)
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            preferences = DataViewerPreferences.defaults();
+            preferences.showColorbar = false;
+            DataViewerPreferences.save(preferences, ...
+                'PreferencesFolder', preferencesFolder);
+
+            loaded = DataViewerPreferences.load( ...
+                'PreferencesFolder', preferencesFolder);
+            testCase.verifyFalse(loaded.showColorbar);
+
+            DataViewerPreferences.reset( ...
+                'PreferencesFolder', preferencesFolder);
+            loaded = DataViewerPreferences.load( ...
+                'PreferencesFolder', preferencesFolder);
+            testCase.verifyTrue(loaded.showColorbar);
+        end
+
+        function testDialogColorbarCheckBoxPersistsAndApplies(testCase)
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            parentFigure = uifigure('Visible', 'off');
+            testCase.addTeardown(@() iDeleteFigure(parentFigure));
+            dialogFigure = openDataViewerPreferencesDialog( ...
+                parentFigure, {'Parula', 'Hot'}, {'parula', 'hot'}, ...
+                @(saved) setappdata(parentFigure, ...
+                'AppliedPreferences', saved), ...
+                'PreferencesFolder', preferencesFolder);
+            testCase.addTeardown(@() iDeleteFigure(dialogFigure));
+
+            colorbarCheckBox = findall(dialogFigure, ...
+                'Tag', 'ShowColorbarCheckBox');
+            testCase.verifyTrue(colorbarCheckBox.Value);
+            colorbarCheckBox.Value = false;
+            saveButton = findall(dialogFigure, ...
+                'Tag', 'SaveDataViewerPreferencesButton');
+            saveFunction = saveButton.ButtonPushedFcn;
+            saveFunction(saveButton, []);
+
+            saved = DataViewerPreferences.load( ...
+                'PreferencesFolder', preferencesFolder, ...
+                'AvailableColormaps', {'parula', 'hot'});
+            testCase.verifyFalse(saved.showColorbar);
+            testCase.verifyFalse(getappdata(parentFigure, ...
+                'AppliedPreferences').showColorbar);
+        end
+
         function testPreferenceOperationsDoNotChangeWorkingFolder(testCase)
             preferencesFolder = testCase.newTemporaryFolder(true);
             fallbackFolder = testCase.newTemporaryFolder(true);

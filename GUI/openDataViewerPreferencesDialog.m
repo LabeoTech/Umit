@@ -47,10 +47,10 @@ dialogFigure = uifigure( ...
     'Tag', 'DataViewerPreferencesDialog', ...
     'Resize', 'off', ...
     'WindowStyle', 'modal', ...
-    'Position', iCenteredPosition(parentFigure, [520 283]));
+    'Position', iCenteredPosition(parentFigure, [520 319]));
 
-layout = uigridlayout(dialogFigure, [7 3]);
-layout.RowHeight = {28, 28, 28, 28, 28, 30, 32};
+layout = uigridlayout(dialogFigure, [8 3]);
+layout.RowHeight = {28, 28, 28, 28, 28, 28, 30, 32};
 layout.ColumnWidth = {145, '1x', 85};
 layout.Padding = [14 14 14 12];
 layout.RowSpacing = 8;
@@ -80,57 +80,64 @@ colormapDropDown = uidropdown(layout, ...
 colormapDropDown.Layout.Row = 2;
 colormapDropDown.Layout.Column = [2 3];
 
+colorbarCheckBox = uicheckbox(layout, ...
+    'Text', 'Show a colorbar next to the image', ...
+    'Value', preferences.showColorbar, ...
+    'Tag', 'ShowColorbarCheckBox');
+colorbarCheckBox.Layout.Row = 3;
+colorbarCheckBox.Layout.Column = [1 3];
+
 reopenCheckBox = uicheckbox(layout, ...
     'Text', 'Reopen the last opened file on startup', ...
     'Value', preferences.reopenLastFile, ...
     'Tag', 'ReopenLastFileCheckBox');
-reopenCheckBox.Layout.Row = 3;
+reopenCheckBox.Layout.Row = 4;
 reopenCheckBox.Layout.Column = [1 3];
 
 rememberCheckBox = uicheckbox(layout, ...
     'Text', 'Remember the last SaveFolder for file dialogs', ...
     'Value', preferences.rememberLastSaveFolder, ...
     'Tag', 'RememberLastSaveFolderCheckBox');
-rememberCheckBox.Layout.Row = 4;
+rememberCheckBox.Layout.Row = 5;
 rememberCheckBox.Layout.Column = [1 3];
 
 folderLabel = uilabel(layout, 'Text', 'Default folder');
-folderLabel.Layout.Row = 5;
+folderLabel.Layout.Row = 6;
 folderLabel.Layout.Column = 1;
 
 folderField = uieditfield(layout, 'text', ...
     'Value', preferences.defaultFolder, ...
     'Editable', 'off', ...
     'Tag', 'DefaultFolderField');
-folderField.Layout.Row = 5;
+folderField.Layout.Row = 6;
 folderField.Layout.Column = [2 3];
 
 browseButton = uibutton(layout, 'push', ...
     'Text', 'Browse...', ...
     'Tag', 'BrowseDefaultFolderButton', ...
     'ButtonPushedFcn', @browseForDefaultFolder);
-browseButton.Layout.Row = 6;
+browseButton.Layout.Row = 7;
 browseButton.Layout.Column = 3;
 
 resetButton = uibutton(layout, 'push', ...
     'Text', 'Reset', ...
     'Tag', 'ResetDataViewerPreferencesButton', ...
     'ButtonPushedFcn', @resetControls);
-resetButton.Layout.Row = 7;
+resetButton.Layout.Row = 8;
 resetButton.Layout.Column = 1;
 
 cancelButton = uibutton(layout, 'push', ...
     'Text', 'Cancel', ...
     'Tag', 'CancelDataViewerPreferencesButton', ...
     'ButtonPushedFcn', @(~, ~) delete(dialogFigure));
-cancelButton.Layout.Row = 7;
+cancelButton.Layout.Row = 8;
 cancelButton.Layout.Column = 2;
 
 okButton = uibutton(layout, 'push', ...
     'Text', 'OK', ...
     'Tag', 'SaveDataViewerPreferencesButton', ...
     'ButtonPushedFcn', @saveAndClose);
-okButton.Layout.Row = 7;
+okButton.Layout.Row = 8;
 okButton.Layout.Column = 3;
 
 initializeUmitTheme(dialogFigure);
@@ -155,6 +162,7 @@ initializeUmitTheme(dialogFigure);
         end
         themeDropDown.Value = defaults.theme;
         colormapDropDown.Value = defaults.defaultColormap;
+        colorbarCheckBox.Value = defaults.showColorbar;
         reopenCheckBox.Value = defaults.reopenLastFile;
         rememberCheckBox.Value = defaults.rememberLastSaveFolder;
         folderField.Value = defaults.defaultFolder;
@@ -164,6 +172,7 @@ initializeUmitTheme(dialogFigure);
         edited = preferences;
         edited.theme = themeDropDown.Value;
         edited.defaultColormap = colormapDropDown.Value;
+        edited.showColorbar = colorbarCheckBox.Value;
         edited.reopenLastFile = reopenCheckBox.Value;
         edited.rememberLastSaveFolder = rememberCheckBox.Value;
         edited.defaultFolder = folderField.Value;
