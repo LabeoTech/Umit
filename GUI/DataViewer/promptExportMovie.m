@@ -89,7 +89,7 @@ function opts = iAsk(parentFigure, view, defaults)
     resolutionValues = {[1280 720], [1920 1080]};
 
     dialog = uifigure('Name', 'Export to mp4', 'WindowStyle', 'modal', ...
-        'Position', [100 100 560 520], 'Resize', 'off');
+        'Position', [100 100 560 426], 'Resize', 'off');
     closeDialog = onCleanup(@() iDeleteIfValid(dialog));
     if ~isempty(parentFigure) && isvalid(parentFigure) && ...
             exist('placeAppInsideCaller', 'file') == 2
@@ -107,8 +107,10 @@ function opts = iAsk(parentFigure, view, defaults)
         % Theme is cosmetic.
     end
 
-    grid = uigridlayout(dialog, [11 3], ...
-        'RowHeight', {30, 30, 30, 30, 30, 30, 30, 30, 'fit', '1x', 34}, ...
+    % No stretching row: the dialog is exactly as tall as its content (8 control
+    % rows, the info text of up to 3 lines, the button row, spacing and padding).
+    grid = uigridlayout(dialog, [10 3], ...
+        'RowHeight', {30, 30, 30, 30, 30, 30, 30, 30, 58, 34}, ...
         'ColumnWidth', {170, '1x', 110}, 'RowSpacing', 8);
 
     % Every control gets an explicit row and column: auto-placement would put
@@ -165,7 +167,7 @@ function opts = iAsk(parentFigure, view, defaults)
         'VerticalAlignment', 'top'), 9, [1 3]);
 
     buttons = iPlace(uigridlayout(grid, [1 3], 'ColumnWidth', {'1x', 110, 110}, ...
-        'Padding', [0 0 0 0]), 11, [1 3]);
+        'Padding', [0 0 0 0]), 10, [1 3]);
     uilabel(buttons, 'Text', '');
     uibutton(buttons, 'Text', 'Export', 'ButtonPushedFcn', @(~, ~) iAccept());
     uibutton(buttons, 'Text', 'Cancel', 'ButtonPushedFcn', @(~, ~) iClose());
@@ -214,7 +216,7 @@ function opts = iAsk(parentFigure, view, defaults)
         else
             rateText = 'The data have no frame rate: playback is based on 10 fps.';
         end
-        infoLabel.Text = sprintf(['%s The file is %g fps and shows the speed (%gx) in a ' ...
+        infoLabel.Text = sprintf(['%s The file is %g fps, with a "Movie speed: %gx" ' ...
             'tag. %d selected frames give %d movie frames (about %s). Rendering takes ' ...
             'about %s (%d distinct frames, roughly 0.2 s each).'], ...
             rateText, plan.OutputFrameRate, multiplierField.Value, nSelected, ...
