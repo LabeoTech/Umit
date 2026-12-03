@@ -39,6 +39,15 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %   across cameras are rejected because the current file naming scheme cannot
 %   represent the same output tag independently for multiple cameras.
 %
+%   Blank illumination slots (IlluminationN: blank in info.txt) are
+%   triggered but never saved to img_*.bin. Each camera's frame stack holds
+%   only its non-blank slots, so the stack is split by the number of
+%   non-blank slots, while the channel frame rate is divided by ALL slots of
+%   the camera (FrameRateHz includes the blanks). A blank produces no .dat
+%   file. This applies to each camera independently, so the two cameras can
+%   hold different numbers of saved frames. Acquisitions without a blank are
+%   imported exactly as before.
+%
 %   Inputs:
 %       RawFolder  - Path to the folder containing the raw binary
 %                    acquisition.
@@ -688,22 +697,24 @@ if AcqInfoStream.MultiCam
     Tags = fieldnames(AcqInfoStream);
     idx = contains(Tags, 'Illumination');
     NbColors = sum(idx);
-    Colors = struct('ID', {}, 'Color', {}, 'CamIdx', {}, 'FrameIdx', {}, 'Exposure', {}, 'Tag', {});
+    Colors = struct('ID', {}, 'Color', {}, 'CamIdx', {}, 'FrameIdx', {}, 'Exposure', {}, ...
+        'Tag', {}, 'IsBlank', {});
     for indC = 1:NbColors
         Colors(indC).ID = indC;
         eval(['Colors(' int2str(indC) ').Color = AcqInfoStream.Illumination' int2str(indC) '.Color;']);
         eval(['Colors(' int2str(indC) ').CamIdx = AcqInfoStream.Illumination' int2str(indC) '.CamIdx;']);
         eval(['Colors(' int2str(indC) ').FrameIdx = AcqInfoStream.Illumination' int2str(indC) '.FrameIdx;']);
-        Colors(indC).Exposure = localResolveExposure(AcqInfoStream, Colors(indC).Color);
-        Colors(indC).Tag = localGetChannelTag(Colors(indC).Color);
+        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream);
     end
 
     % Repeated output tags are allowed within one camera sequence but not
     % across cameras because each output tag maps to one .dat file name.
-    TagList = {Colors.Tag};
+    % Blank slots write no file and take no part in this check.
+    idxSaved = find(~[Colors.IsBlank]);
+    TagList = {Colors(idxSaved).Tag};
     UniqueTags = unique(TagList, 'stable');
     for indT = 1:length(UniqueTags)
-        idxTag = find(strcmp(TagList, UniqueTags{indT}));
+        idxTag = idxSaved(strcmp(TagList, UniqueTags{indT}));
         if length(unique([Colors(idxTag).CamIdx])) > 1
             error(['Repeated illumination channel "' UniqueTags{indT} ...
                 '" was detected across cameras. Repeated illuminations ' ...
@@ -732,12 +743,11 @@ else
     Tags = fieldnames(AcqInfoStream);
     idx = contains(Tags, 'Illumination');
     NbColors = sum(idx);
-    Colors = struct('ID', {}, 'Color', {}, 'Exposure', {}, 'Tag', {});
+    Colors = struct('ID', {}, 'Color', {}, 'Exposure', {}, 'Tag', {}, 'IsBlank', {});
     for indC = 1:NbColors
         Colors(indC).ID = indC;
         eval(['Colors(' int2str(indC) ').Color = AcqInfoStream.Illumination' int2str(indC) '.Color;']);
-        Colors(indC).Exposure = localResolveExposure(AcqInfoStream, Colors(indC).Color);
-        Colors(indC).Tag = localGetChannelTag(Colors(indC).Color);
+        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream);
     end
 
     imgFilesList = dir([DataFolder 'img_*.bin']);
@@ -791,11 +801,22 @@ outFile = [outFile, {channelInfo.datFile}];
     function channelInfoOut = ChannelsSort(fList, colors)
         %CHANNELSSORT Split interleaved binary frames into grouped .dat files.
 
-        subNbColors = size(colors, 2);
+        % nSlots: every slot of this camera's cycle, blanks included (they
+        % are triggered, so FrameRateHz counts them). nSaved: the slots whose
+        % frame is stored in img_*.bin; the frame stack holds those only.
+        nSlots = size(colors, 2);
+        savedSlots = find(~[colors.IsBlank]);
+        nSaved = numel(savedSlots);
+        if nSaved == 0
+            error('Umitoolbox:ImagesClassification:NoImagedIllumination', ...
+                ['No illumination with saved frames was found for this camera: ' ...
+                 'every slot of its cycle is blank.']);
+        end
         OutputGroups = struct('Tag', {}, 'Color', {}, 'SeqIdx', {}, ...
             'RepeatCount', {}, 'Exposure', {}, 'dTag', {}, 'CamIdx', {});
 
-        for indSeq = 1:subNbColors
+        for indSaved = 1:nSaved
+            indSeq = savedSlots(indSaved);
             idxGroup = [];
             if ~isempty(OutputGroups)
                 idxGroup = find(strcmp({OutputGroups.Tag}, colors(indSeq).Tag), 1, 'first');
@@ -805,7 +826,7 @@ outFile = [outFile, {channelInfo.datFile}];
                 idxGroup = length(OutputGroups) + 1;
                 OutputGroups(idxGroup).Tag = colors(indSeq).Tag;
                 OutputGroups(idxGroup).Color = colors(indSeq).Color;
-                OutputGroups(idxGroup).SeqIdx = indSeq;
+                OutputGroups(idxGroup).SeqIdx = indSaved;
                 OutputGroups(idxGroup).RepeatCount = 1;
                 OutputGroups(idxGroup).Exposure = colors(indSeq).Exposure;
                 OutputGroups(idxGroup).dTag = [colors(indSeq).Tag '.dat'];
@@ -819,7 +840,7 @@ outFile = [outFile, {channelInfo.datFile}];
                     error(['Repeated illumination channel "' colors(indSeq).Tag ...
                         '" has inconsistent exposure values.']);
                 end
-                OutputGroups(idxGroup).SeqIdx = [OutputGroups(idxGroup).SeqIdx indSeq];
+                OutputGroups(idxGroup).SeqIdx = [OutputGroups(idxGroup).SeqIdx indSaved];
                 OutputGroups(idxGroup).RepeatCount = length(OutputGroups(idxGroup).SeqIdx);
             end
         end
@@ -851,7 +872,7 @@ outFile = [outFile, {channelInfo.datFile}];
             channelInfoOut(indG).Tag = OutputGroups(indG).Tag;
             channelInfoOut(indG).Color = OutputGroups(indG).Color;
             channelInfoOut(indG).FrameRateHz = rawFrameRateHz * ...
-                OutputGroups(indG).RepeatCount / (subNbColors * BinningTemp);
+                OutputGroups(indG).RepeatCount / (nSlots * BinningTemp);
             channelInfoOut(indG).ExposureMsec = OutputGroups(indG).Exposure;
             channelInfoOut(indG).CamIdx = OutputGroups(indG).CamIdx;
             channelInfoOut(indG).RepeatCount = OutputGroups(indG).RepeatCount;
@@ -932,7 +953,7 @@ outFile = [outFile, {channelInfo.datFile}];
             end
 
             iData = cat(3, oIm, iData);
-            overflow = mod(size(iData,3), subNbColors);
+            overflow = mod(size(iData,3), nSaved);
             if overflow > 0
                 oIm = iData(:,:, size(iData,3) - (overflow:-1:1) + 1);
             else
@@ -945,7 +966,7 @@ outFile = [outFile, {channelInfo.datFile}];
                 fprintf('\n');
                 continue
             end
-            Images = reshape(Images, ImRes_XY(2), ImRes_XY(1), subNbColors, []);
+            Images = reshape(Images, ImRes_XY(2), ImRes_XY(1), nSaved, []);
 
             for indG = 1:length(OutputGroups)
                 seqIdx = OutputGroups(indG).SeqIdx;
@@ -1104,6 +1125,20 @@ function iCloseSlabs(openSlabs)
 handles = values(openSlabs);
 for k = 1:numel(handles)
     spatialSlabIO('close', handles{k});
+end
+end
+
+function slot = localFillSlot(slot, AcqInfoStream)
+%LOCALFILLSLOT Resolve the exposure, output tag and blank flag of one slot.
+%   A blank slot saves no frame, so it has no output tag and no exposure.
+
+slot.IsBlank = isBlankIllumination(slot.Color);
+if slot.IsBlank
+    slot.Exposure = NaN;
+    slot.Tag = '';
+else
+    slot.Exposure = localResolveExposure(AcqInfoStream, slot.Color);
+    slot.Tag = localGetChannelTag(slot.Color);
 end
 end
 

@@ -39,15 +39,22 @@ for i = 1:size(txt,1)
     Value = txt{i,2};
     % Parse "Illumination" string:
     if( startsWith(Param, 'Illumination') )
-        if( endsWith(Param, 'CameraIdx') )
-            bCamIndex = 1;
-            out.(Param(1:13)).CamIdx = Value;
-        elseif( endsWith(Param, 'FrameIdx') )
-            out.(Param(1:13)).FrameIdx = Value;
-            bCamIndex = 1;
-        elseif( regexp(Param, '[0-9]') )
-            out.(Param(1:13)).ID = str2double(Param(13:end));
-            out.(Param(1:13)).Color = Value;
+        % The entry number can have several digits (blank slots add
+        % entries, so a cycle can reach 10 or more): parse it, do not cut
+        % the name to a fixed length.
+        illumTok = regexp(Param, '^Illumination(\d+)(CameraIdx|FrameIdx)?$', 'tokens', 'once');
+        if ~isempty(illumTok)
+            illumName = ['Illumination' illumTok{1}];
+            if( strcmp(illumTok{2}, 'CameraIdx') )
+                bCamIndex = 1;
+                out.(illumName).CamIdx = Value;
+            elseif( strcmp(illumTok{2}, 'FrameIdx') )
+                out.(illumName).FrameIdx = Value;
+                bCamIndex = 1;
+            else
+                out.(illumName).ID = str2double(illumTok{1});
+                out.(illumName).Color = Value;
+            end
         end
         continue
     end

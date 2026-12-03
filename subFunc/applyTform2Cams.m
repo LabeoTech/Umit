@@ -71,6 +71,10 @@ if AcqInfo.MultiCam
     for ind = 1:NbIllum
         idx = AcqInfo.("Illumination" + int2str(ind)).CamIdx;
         chan = lower(AcqInfo.("Illumination" + int2str(ind)).Color);
+        % A blank slot saves no frame and has no channel file.
+        if isBlankIllumination(chan)
+            continue
+        end
         % Manage Fluo Channel Name
         if contains(chan, 'fluo')
             tok= regexp(chan, '(\d+)\s*nm\b*', 'tokens');
