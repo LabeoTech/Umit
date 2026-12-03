@@ -96,6 +96,10 @@ if AcqInfo.MultiCam
         end
     end
     clear NbIllum ind idx chan
+    % A color repeated within one camera sequence has one Illumination entry
+    % per slot but one .dat file: list each file once, or it would be
+    % transformed several times.
+    Cam2List = unique(Cam2List, 'stable');
 else
     disp('Only one camera was used. No need to coregister images');
     status = true;

@@ -39,6 +39,22 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %   across cameras are rejected because the current file naming scheme cannot
 %   represent the same output tag independently for multiple cameras.
 %
+%   Timing of a repeated channel: the .dat holds ONE uniform frame rate,
+%   FrameRateHz * RepeatCount / nSlots. It is the exact long-run rate (frames
+%   per cycle divided by the cycle period; blank slots count in the cycle),
+%   but the frames themselves sit at fixed positions of the cycle, so their
+%   spacing is uniform only when the repeats are evenly spaced (Red-Green-
+%   Red-Green). When they are bunched, a frame's true acquisition time
+%   differs from the uniform grid, and the deviation grows with the bunching
+%   and with the cycle length. Measured on real recordings with the camera
+%   trigger: Red-Green-Fluo-Fluo-Speckle at 38.8 Hz, the Fluo frames are
+%   alternately 27 and 102 ms apart (uniform grid: 64.5 ms), up to 19 ms
+%   off; Red-Amber-Fluo-Fluo-Fluo at 20 Hz, 53 to 143 ms apart (uniform
+%   grid: 83 ms), up to 31 ms off. To get an evenly sampled fast channel,
+%   interleave its slots in the cycle. All slots of a repeated channel must
+%   share one exposure
+%   (Umitoolbox:ImagesClassification:InconsistentRepeatedExposure).
+%
 %   Blank illumination slots (IlluminationN: blank in info.txt) are
 %   triggered but never saved to img_*.bin. Each camera's frame stack holds
 %   only its non-blank slots, so the stack is split by the number of
