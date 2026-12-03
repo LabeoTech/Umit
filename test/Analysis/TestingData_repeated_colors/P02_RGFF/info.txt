@@ -1,0 +1,40 @@
+Scan info
+DateTime: 20261203_151354
+Version: V5.4.4-117-g4b54f9f
+System Serial Number: 20669
+Camera Model: CS2100M
+FrameRateHz:9.756097561
+Width: 128
+Height: 96
+Binning: 1
+ExposureMsec: 4
+ExposureFluoMsec: 4
+ExposureSpeckleMsec: 4
+Rotation: 0
+X Offset: 896
+Y Offset: 492
+Delay first stim: 5
+Delay last stim: 5
+AISampleRate: 10000
+AINChannels: 12
+AICh1: CameraTrig
+AICh2: StimDig
+AICh3: Optogen
+AICh4: AI1
+AICh5: AI2
+AICh6: AI3
+AICh7: AI4
+AICh8: AI5
+AICh9: AI6
+AICh10: AI7
+AICh11: AI8
+AICh12: CameraTrig2
+Illumination1: Red
+Exposure1: 2
+Illumination2: Green
+Exposure2: 4
+Illumination3: Fluo #1 475 nm
+Exposure3: 6
+Illumination4: Fluo #1 475 nm
+Exposure4: 6
+Acquisition Duration: 8

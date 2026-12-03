@@ -14,6 +14,12 @@ ordinary files (no Git LFS).
   whose `AnalogIN` is decimated 10x (`sr` is 1000 Hz). The raw `ai_00000.bin` is cut to one block.
 - `test/Analysis/TestingData_speckle/` (about 46 MB): `speckle.dat`, `AcqInfos.mat`, a 3-frame
   `img_00000.bin`, and a one-block `ai_00000.bin`.
+- `test/Analysis/TestingData_repeated_colors/` (about 23 MB, ten folders of 1 to 5 MB): real raw
+  recordings (`info.txt` + `img_00000.bin` only, 128 x 96 frames, about 9.8 Hz) of an illumination
+  color repeated in one to three slots of the cycle, with and without blank slots, evenly and unevenly
+  spaced. Its `README.txt` lists the cycles. Used by
+  `TestImagesClassificationRepeatedColorFixtures` (import, warnings, frame content, HemoCorrection,
+  HemoCompute). The scene is static, so use them for structure and timelines, not signal values.
 
 The speckle and retinotopy raw files are structurally valid but short: no test reads them in full, and
 tests copy only the `.dat`, `AcqInfos.mat`, and `events.mat`. `test/Tools/trimLargeFixtures.m` documents
