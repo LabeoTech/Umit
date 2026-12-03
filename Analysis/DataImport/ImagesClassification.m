@@ -48,6 +48,18 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %   hold different numbers of saved frames. Acquisitions without a blank are
 %   imported exactly as before.
 %
+%   Exposure of each channel (stored in AcqInfoStream.ImportedChannels and in
+%   the .dat header): info.txt from OiS200 V5.4.3 on gives each slot its own
+%   exposure (ExposureN of IlluminationN), and that value is used; the
+%   general ExposureMsec / ExposureFluoMsec / ExposureSpeckleMsec are ignored
+%   because in advanced illumination they do not describe the slots. Legacy
+%   info.txt files have no ExposureN: the exposure then comes from the
+%   general fields by color (red, amber and green: ExposureMsec; speckle:
+%   ExposureSpeckleMsec; other colors: ExposureFluoMsec), as before. Per-slot
+%   exposures given for only some of the saved slots are an error
+%   (Umitoolbox:ImagesClassification:IncompleteSlotExposure), as is a value
+%   that is not a positive number (...:InvalidSlotExposure).
+%
 %   Inputs:
 %       RawFolder  - Path to the folder containing the raw binary
 %                    acquisition.
@@ -697,6 +709,7 @@ if AcqInfoStream.MultiCam
     Tags = fieldnames(AcqInfoStream);
     idx = contains(Tags, 'Illumination');
     NbColors = sum(idx);
+    slotExposure = localSlotExposures(AcqInfoStream, NbColors);
     Colors = struct('ID', {}, 'Color', {}, 'CamIdx', {}, 'FrameIdx', {}, 'Exposure', {}, ...
         'Tag', {}, 'IsBlank', {});
     for indC = 1:NbColors
@@ -704,7 +717,7 @@ if AcqInfoStream.MultiCam
         eval(['Colors(' int2str(indC) ').Color = AcqInfoStream.Illumination' int2str(indC) '.Color;']);
         eval(['Colors(' int2str(indC) ').CamIdx = AcqInfoStream.Illumination' int2str(indC) '.CamIdx;']);
         eval(['Colors(' int2str(indC) ').FrameIdx = AcqInfoStream.Illumination' int2str(indC) '.FrameIdx;']);
-        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream);
+        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream, slotExposure(indC));
     end
 
     % Repeated output tags are allowed within one camera sequence but not
@@ -743,11 +756,12 @@ else
     Tags = fieldnames(AcqInfoStream);
     idx = contains(Tags, 'Illumination');
     NbColors = sum(idx);
+    slotExposure = localSlotExposures(AcqInfoStream, NbColors);
     Colors = struct('ID', {}, 'Color', {}, 'Exposure', {}, 'Tag', {}, 'IsBlank', {});
     for indC = 1:NbColors
         Colors(indC).ID = indC;
         eval(['Colors(' int2str(indC) ').Color = AcqInfoStream.Illumination' int2str(indC) '.Color;']);
-        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream);
+        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream, slotExposure(indC));
     end
 
     imgFilesList = dir([DataFolder 'img_*.bin']);
@@ -837,8 +851,15 @@ outFile = [outFile, {channelInfo.datFile}];
                 end
             else
                 if colors(indSeq).Exposure ~= OutputGroups(idxGroup).Exposure
-                    error(['Repeated illumination channel "' colors(indSeq).Tag ...
-                        '" has inconsistent exposure values.']);
+                    firstSlot = colors(savedSlots(OutputGroups(idxGroup).SeqIdx(1)));
+                    error('Umitoolbox:ImagesClassification:InconsistentRepeatedExposure', ...
+                        ['Repeated illumination channel "%s" has inconsistent exposure ' ...
+                         'values: Illumination%d = %g ms, Illumination%d = %g ms. All ' ...
+                         'slots of a repeated channel are saved in one file (%s) with ' ...
+                         'one exposure, so they must share the same exposure.'], ...
+                        colors(indSeq).Tag, firstSlot.ID, firstSlot.Exposure, ...
+                        colors(indSeq).ID, colors(indSeq).Exposure, ...
+                        OutputGroups(idxGroup).dTag);
                 end
                 OutputGroups(idxGroup).SeqIdx = [OutputGroups(idxGroup).SeqIdx indSaved];
                 OutputGroups(idxGroup).RepeatCount = length(OutputGroups(idxGroup).SeqIdx);
@@ -1128,22 +1149,76 @@ for k = 1:numel(handles)
 end
 end
 
-function slot = localFillSlot(slot, AcqInfoStream)
+function slotExposure = localSlotExposures(AcqInfoStream, nSlots)
+%LOCALSLOTEXPOSURES Per-slot exposure (ms) declared by info.txt, NaN if none.
+%   Acquisitions from OiS200 V5.4.3 on write "ExposureN" for every
+%   "IlluminationN"; ReadInfoFile stores it as IlluminationN.Exposure. It is
+%   the exposure the slot was acquired with, so it replaces the general
+%   ExposureMsec / ExposureFluoMsec / ExposureSpeckleMsec, which in advanced
+%   illumination hold unrelated values. Legacy files carry no per-slot
+%   exposure: every entry is NaN and the general fields apply (see
+%   localResolveExposure).
+%
+%   The slots that save a frame (non-blank) must be all in one state: all
+%   with a valid exposure, or none. A mix is a corrupt info.txt, not a
+%   legacy one, and is refused instead of silently mixing two sources.
+%   A blank slot saves no frame, so its exposure is not used.
+
+slotExposure = nan(1, nSlots);
+isSaved = false(1, nSlots);
+isDeclared = false(1, nSlots);
+for k = 1:nSlots
+    entry = AcqInfoStream.(['Illumination' int2str(k)]);
+    isSaved(k) = ~isBlankIllumination(entry.Color);
+    if isfield(entry, 'Exposure') && ~isempty(entry.Exposure)
+        isDeclared(k) = true;
+        slotExposure(k) = double(entry.Exposure(1));
+    end
+end
+
+declaredSaved = isDeclared(isSaved);
+if ~any(declaredSaved)
+    slotExposure(:) = NaN;      % legacy: general exposure fields apply
+    return
+end
+if ~all(declaredSaved)
+    missing = find(isSaved & ~isDeclared);
+    error('Umitoolbox:ImagesClassification:IncompleteSlotExposure', ...
+        ['info.txt gives an exposure for some illumination slots but not ' ...
+         'for slot(s) %s. Per-slot exposures must be given for every ' ...
+         'saved slot or for none (legacy file).'], mat2str(missing));
+end
+bad = find(isSaved & ~(isfinite(slotExposure) & slotExposure > 0));
+if ~isempty(bad)
+    error('Umitoolbox:ImagesClassification:InvalidSlotExposure', ...
+        'info.txt gives an invalid exposure (not a positive number) for slot(s) %s.', ...
+        mat2str(bad));
+end
+end
+
+function slot = localFillSlot(slot, AcqInfoStream, slotExposure)
 %LOCALFILLSLOT Resolve the exposure, output tag and blank flag of one slot.
 %   A blank slot saves no frame, so it has no output tag and no exposure.
+%   slotExposure is the slot's own exposure from info.txt (NaN for a legacy
+%   file, which then takes the general exposure of its color family).
 
 slot.IsBlank = isBlankIllumination(slot.Color);
 if slot.IsBlank
     slot.Exposure = NaN;
     slot.Tag = '';
 else
-    slot.Exposure = localResolveExposure(AcqInfoStream, slot.Color);
+    if isnan(slotExposure)
+        slot.Exposure = localResolveExposure(AcqInfoStream, slot.Color);
+    else
+        slot.Exposure = slotExposure;
+    end
     slot.Tag = localGetChannelTag(slot.Color);
 end
 end
 
 function exposure = localResolveExposure(AcqInfoStream, colorName)
-%LOCALRESOLVEEXPOSURE Resolve per-channel exposure metadata.
+%LOCALRESOLVEEXPOSURE Legacy exposure of a color, from the general fields.
+%   Used only for info.txt files without per-slot exposures.
 
 if contains(colorName, {'red','amber','green'}, 'IgnoreCase', true)
     exposure = AcqInfoStream.ExposureMsec;

@@ -4,6 +4,13 @@ function out = ReadInfoFile(FolderPath)
 % Inputs:
 % FolderPath (char): Path to folder containing the "info.txt" file. If
 % empty, the function reads the "info.txt" file in the current directory.
+%
+% Each "IlluminationN" line becomes the field out.IlluminationN with
+% Color, ID and, for multi-camera files, CamIdx and FrameIdx. The slot's
+% "ExposureN" line (ms) is stored as out.IlluminationN.Exposure. Legacy
+% info.txt files (OiS200 before V5.4.3) have no "ExposureN" line, so that
+% field is absent; their exposures are the general ExposureMsec,
+% ExposureFluoMsec and ExposureSpeckleMsec fields.
 
 % Force full path with current directory, otherwise the function "readcell"
 % will read any info.txt file inside Matlab's path:
@@ -33,6 +40,7 @@ txt(b_hasMissingVals(:,2),:) = [];
 txt(:,1) = cellfun(@(x) strrep(x, ' ', '_'),txt(:,1), 'UniformOutput', false);
 % Create structure from text:
 out = struct();
+slotExposure = struct();
 bCamIndex = 0;
 for i = 1:size(txt,1)
     Param = txt{i,1};
@@ -58,6 +66,16 @@ for i = 1:size(txt,1)
         end
         continue
     end
+    % Parse the per-slot "ExposureN" line (written by OiS200 acquisitions
+    % from V5.4.3 on, never by legacy ones). It belongs to IlluminationN and
+    % is attached below, once every Illumination entry exists.
+    if startsWith(Param, 'Exposure')
+        expTok = regexp(Param, '^Exposure(\d+)$', 'tokens', 'once');
+        if ~isempty(expTok)
+            slotExposure.(['Illumination' expTok{1}]) = iToDouble(Value);
+            continue
+        end
+    end
     % Parse "Stimulation[1-2]" string:
 %     if regexp(Param, 'Stimulation[1-2]')
     % Transform string with array of digits to num. array:
@@ -68,6 +86,17 @@ for i = 1:size(txt,1)
     end
     % Save parameter value to structure:
     out.(Param) = Value;
+end
+% Attach each slot's exposure (ms) to its Illumination entry. An ExposureN
+% without a matching IlluminationN is kept as a plain field, never as a
+% half-built Illumination entry.
+slotNames = fieldnames(slotExposure);
+for i = 1:numel(slotNames)
+    if isfield(out, slotNames{i})
+        out.(slotNames{i}).Exposure = slotExposure.(slotNames{i});
+    else
+        out.(['Exposure' slotNames{i}(length('Illumination')+1:end)]) = slotExposure.(slotNames{i});
+    end
 end
 % Save MultiCam index:
 if( bCamIndex )
@@ -83,4 +112,17 @@ if any(hasEvntTable)
             out.(['Stim' num2str(i-1)]).(header{j}) = evntTable{i,j};
         end
     end
+end
+end
+
+function value = iToDouble(raw)
+% Numeric value of an info.txt entry; NaN when it is not a number, so the
+% importer can reject it instead of reading it as text.
+if isnumeric(raw) && isscalar(raw)
+    value = double(raw);
+elseif ischar(raw) || isstring(raw)
+    value = str2double(raw);
+else
+    value = NaN;
+end
 end
