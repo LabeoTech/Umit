@@ -51,7 +51,11 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %   alternately 27 and 102 ms apart (uniform grid: 64.5 ms), up to 19 ms
 %   off; Red-Amber-Fluo-Fluo-Fluo at 20 Hz, 53 to 143 ms apart (uniform
 %   grid: 83 ms), up to 31 ms off. To get an evenly sampled fast channel,
-%   interleave its slots in the cycle. All slots of a repeated channel must
+%   interleave its slots in the cycle. Each repeated channel whose slots are
+%   not evenly spaced in the cycle (gaps counted in slots of the whole cycle,
+%   blanks included) raises the warning
+%   Umitoolbox:ImagesClassification:UnevenRepeatedChannel; the import is
+%   not changed. All slots of a repeated channel must
 %   share one exposure
 %   (Umitoolbox:ImagesClassification:InconsistentRepeatedExposure).
 %
@@ -882,6 +886,17 @@ outFile = [outFile, {channelInfo.datFile}];
             end
         end
 
+        % A repeated channel whose slots are not evenly spaced in the cycle
+        % is saved with one uniform rate although its frames are unevenly
+        % timed: warn that its timing may be compromised.
+        for indG = 1:length(OutputGroups)
+            if OutputGroups(indG).RepeatCount > 1
+                localWarnUnevenRepeats(OutputGroups(indG), colors(savedSlots), ...
+                    savedSlots, nSlots, ...
+                    rawFrameRateHz * OutputGroups(indG).RepeatCount / (nSlots * BinningTemp));
+            end
+        end
+
         channelInfoOut = repmat(struct( ...
             'datFile', '', ...
             'datSize', [Ry, Rx], ...
@@ -1163,6 +1178,37 @@ handles = values(openSlabs);
 for k = 1:numel(handles)
     spatialSlabIO('close', handles{k});
 end
+end
+
+function localWarnUnevenRepeats(group, savedColors, savedSlots, nSlots, rateHz)
+%LOCALWARNUNEVENREPEATS Warn when a repeated channel is not evenly spaced.
+%   The slots of a repeated channel are evenly spaced when the gaps between
+%   consecutive repeats, wrapping around the cycle, are all equal. Gaps are
+%   counted in slots of the whole cycle, blank slots included (a blank takes
+%   camera time). Only the slot positions are compared, not the individual
+%   slot durations.
+
+pos = savedSlots(group.SeqIdx);
+gaps = diff([pos(:); pos(1) + nSlots]);
+if all(gaps == gaps(1))
+    return
+end
+camText = '';
+if ~isempty(group.CamIdx)
+    camText = sprintf(' on camera %d', group.CamIdx);
+end
+slotText = strjoin(arrayfun(@(id) sprintf('Illumination%d', id), ...
+    [savedColors(group.SeqIdx).ID], 'UniformOutput', false), ', ');
+warning('Umitoolbox:ImagesClassification:UnevenRepeatedChannel', ...
+    ['Repeated illumination channel "%s"%s is not evenly spaced in the ' ...
+     'illumination cycle (%s; spacing %s of %d slots per cycle). "%s" holds ' ...
+     'one uniform frame rate (%.4g Hz), so the true acquisition time of its ' ...
+     'frames differs from it and timing may be compromised for analyses that ' ...
+     'need precise timing (fast signals, event-locked averages, filters). ' ...
+     'Spread the repeated slots evenly in the cycle (for example ' ...
+     'Red-Green-Red-Green) to avoid this.'], ...
+    group.Tag, camText, slotText, strjoin(compose('%d', gaps(:)'), '/'), ...
+    nSlots, group.dTag, rateHz);
 end
 
 function slotExposure = localSlotExposures(AcqInfoStream, nSlots)
