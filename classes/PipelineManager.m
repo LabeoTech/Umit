@@ -103,6 +103,7 @@ classdef PipelineManager < handle
         executionTrace
         executionProgressLog struct = struct([]) % Progress events emitted during the latest execution.
         cachedLeafFiles struct = struct('saveFolder', {}, 'nodeID', {}, 'fileName', {}) % Leaf results reused from dataHistory (skipped steps) in the latest execution.
+        lastRunFolderIndices double = zeros(1, 0) % Indices into SaveFolderList covered by the latest executePipeline run (row order of globalPipeLog).
         currentExecutionWasCancelled logical = false % TRUE when the latest executePipeline run was cancelled by request.
         executionStepWarnings table = table(strings(0,1), strings(0,1), strings(0,1), strings(0,1), strings(0,1), ...
             'VariableNames', {'SaveFolder','StepTag','FunctionName','Identifier','Message'}) % Warnings raised by analysis functions during the latest execution.
@@ -1421,7 +1422,32 @@ classdef PipelineManager < handle
             addParameter(p, 'PrintSummary', true, @(x)islogical(x)&&isscalar(x));
             addParameter(p, 'ProgressFcn', [], @(x) isempty(x) || isa(x, 'function_handle'));
             addParameter(p, 'CancelFcn', [], @(x) isempty(x) || isa(x, 'function_handle'));
+            addParameter(p, 'Folders', [], @(x) isempty(x) || (isnumeric(x) && isvector(x) && ...
+                all(x >= 1) && all(x == round(x))));
             parse(p, varargin{:});
+
+            % Optional restriction to a subset of the folder pairs (e.g. a
+            % re-run of failed folders). The full lists are restored when
+            % the run ends, however it ends.
+            folderSubset = unique(double(p.Results.Folders(:)'), 'stable');
+            if any(folderSubset > numel(obj.SaveFolderList))
+                error('PipelineManager:executePipeline:InvalidFolderIndex', ...
+                    'Folders must be indices between 1 and %d.', numel(obj.SaveFolderList));
+            end
+            if isempty(folderSubset)
+                obj.lastRunFolderIndices = 1:numel(obj.SaveFolderList);
+            else
+                obj.lastRunFolderIndices = folderSubset;
+            end
+            if ~isempty(folderSubset)
+                fullFolderLists = {obj.SaveFolderList, obj.RawFolderList, ...
+                    obj.SaveFolderList_truncated, obj.RawFolderList_truncated};
+                restoreFoldersCleanup = onCleanup(@() obj.restoreFolderLists(fullFolderLists)); %#ok<NASGU>
+                obj.SaveFolderList = obj.SaveFolderList(folderSubset);
+                obj.RawFolderList = obj.RawFolderList(folderSubset);
+                obj.SaveFolderList_truncated = obj.truncateFolderList(obj.SaveFolderList);
+                obj.RawFolderList_truncated = obj.truncateFolderList(obj.RawFolderList);
+            end
 
             runLeafPolicy = obj.resolveLeafOutputPolicy(p.Results.LeafOutputPolicy);
             printSummary = logical(p.Results.PrintSummary);
@@ -1969,6 +1995,71 @@ classdef PipelineManager < handle
                 fprintf('%s\n',repmat('=',1,120))
             end
 
+        end
+
+        function [idx, saveFolders, rawFolders] = getFailedFolderIndices(obj, varargin)
+            %GETFAILEDFOLDERINDICES Folders of the full list that failed in the latest run.
+            %
+            %   idx = obj.getFailedFolderIndices()
+            %   [idx, saveFolders, rawFolders] = obj.getFailedFolderIndices('IncludePartial', tf)
+            %
+            %   IDX are indices into the manager's SaveFolderList whose latest
+            %   run-log Status is 'Failed' (and, with IncludePartial = true,
+            %   'Partially executed'). Folders are matched by SaveFolder path, so
+            %   the answer stays right after a re-run of a subset (the log rows are
+            %   mapped back to the folders the latest run covered). Cancelled and
+            %   not-run folders are not failures. Empty when there is no run yet.
+            %   Pass the result to executePipeline(obj, 'Folders', idx).
+
+            p = inputParser;
+            addParameter(p, 'IncludePartial', false, @(x) islogical(x) && isscalar(x));
+            parse(p, varargin{:});
+
+            idx = zeros(1, 0);
+            saveFolders = {};
+            rawFolders = {};
+
+            logTable = obj.globalPipeLog;
+            if isempty(logTable) || ~istable(logTable) || ...
+                    ~ismember('Status', logTable.Properties.VariableNames) || ...
+                    height(logTable) ~= numel(obj.lastRunFolderIndices)
+                return
+            end
+
+            statusVals = lower(strtrim(string(logTable.Status)));
+            isFailed = statusVals == "failed";
+            if p.Results.IncludePartial
+                isFailed = isFailed | statusVals == "partially executed";
+            end
+
+            idx = sort(obj.lastRunFolderIndices(isFailed(:)'));
+            saveFolders = obj.SaveFolderList(idx);
+            rawFolders = obj.RawFolderList(idx);
+        end
+
+        function result = rerunFailedFolders(obj, varargin)
+            %RERUNFAILEDFOLDERS Run the pipeline again on the folders that failed.
+            %
+            %   result = obj.rerunFailedFolders()
+            %   result = obj.rerunFailedFolders('IncludePartial', true, <executePipeline options>)
+            %
+            %   Re-runs only the folders that failed in the latest run (see
+            %   getFailedFolderIndices). The result covers just those folders.
+            %   Throws Umitoolbox:PipelineManager:NoFailedFolders when none failed.
+
+            p = inputParser;
+            p.KeepUnmatched = true;
+            addParameter(p, 'IncludePartial', false, @(x) islogical(x) && isscalar(x));
+            parse(p, varargin{:});
+
+            idx = obj.getFailedFolderIndices('IncludePartial', p.Results.IncludePartial);
+            if isempty(idx)
+                error('Umitoolbox:PipelineManager:NoFailedFolders', ...
+                    'The latest run has no failed folders to re-run.');
+            end
+
+            passThrough = namedargs2cell(p.Unmatched);
+            result = obj.executePipeline(passThrough{:}, 'Folders', idx);
         end
 
         function [tf, report] = validateNodeParameters(obj, varargin)
@@ -14260,6 +14351,15 @@ classdef PipelineManager < handle
                 finalFileName = string(finalBase) + string(finalExt);
             end
 
+        end
+
+        function restoreFolderLists(obj, lists)
+            %RESTOREFOLDERLISTS Restore the full folder lists after a subset run.
+
+            obj.SaveFolderList = lists{1};
+            obj.RawFolderList = lists{2};
+            obj.SaveFolderList_truncated = lists{3};
+            obj.RawFolderList_truncated = lists{4};
         end
 
         function restoreExecutionRunState(obj, previousRunPolicy, previousSessionTag)
