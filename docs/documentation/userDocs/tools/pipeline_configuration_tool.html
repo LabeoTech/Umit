@@ -66,13 +66,22 @@ nav_order: 1
 <tr><td><strong>Save recovery data on failure</strong></td><td>Saves the latest available data when a step fails, when possible.</td></tr></table>
 <p>Open the dialog with <strong>Execution &gt; Execution Settings...</strong>. <strong>Auto-save final outputs</strong> is a control of the main window rather than of this dialog: <strong>Disabled</strong> saves only explicitly selected outputs; <strong>Enabled</strong> saves final branch outputs; <strong>Enabled as temporary files</strong> creates viewer-managed temporary results.</p>
 <h2 id="ram-settings">RAM settings</h2>
-<p><strong>RAM: Auto</strong> lets the manager keep data in memory when estimates show that enough memory is available. <strong>RAM-safe</strong> prefers disk-backed processing for compatible functions. <strong>Strict</strong> blocks a plan that cannot meet its RAM rules; <strong>Best effort</strong> allows the manager to continue with warnings when a complete low-memory path is unavailable.</p>
+<p>Each step receives its input either as data already loaded in RAM or as the path of a file it reads from disk. The RAM mode decides which.</p>
+<p><strong>RAM: Auto</strong> lets the manager choose for each step. It reuses a previous step's result that is still in memory and loads a file into memory only when there is enough free RAM (see <em>Data size multiplier</em>). When RAM is tight, it switches to file paths. This is usually the fastest option.</p>
+<p><strong>RAM-safe</strong> always gives a step a file path instead of loaded data, whenever the function accepts one, even if plenty of RAM is free. This keeps memory use low and predictable, which suits very large recordings or small computers, at the cost of more disk reading. How much RAM the function itself then uses depends on the function.</p>
+<p>Some functions can only work on data already loaded in memory. In RAM-safe mode, the <strong>RAM safety</strong> setting decides what happens with them:</p>
+<ul>
+<li><strong>Strict</strong> refuses to run the pipeline and lists the functions that cannot work from a file. Use it when you must be sure that nothing large is loaded into memory.</li>
+<li><strong>Best effort</strong> runs the pipeline, loading only those functions' inputs into RAM and warning you each time. If free RAM looks too small, it warns and tries anyway, so the computer may run out of memory.</li>
+</ul>
+<p>If the list of blocked functions is a problem, switch to <em>Auto</em> instead. The RAM safety setting has no effect in Auto mode.</p>
 <p><strong>Execution &gt; Advanced RAM Settings</strong> exposes four planning controls:</p>
 <table><tr><th>Control</th><th>Default</th><th>Meaning</th></tr>
-<tr><td>Lookahead length</td><td><samp>2</samp></td><td>Number of downstream steps considered when deciding whether to retain or reload data.</td></tr>
-<tr><td>Cooldown steps</td><td><samp>2</samp></td><td>Number of steps an intermediate result may remain in memory before release.</td></tr>
+<tr><td>Lookahead length</td><td><samp>2</samp></td><td>When a step's input is only on disk, the manager checks the next <em>N</em> steps on the same branch. If any of them can only work with data already loaded in RAM, the data is loaded now, so it is read from disk once rather than repeatedly. Higher values avoid more repeated reads but may load data earlier than strictly needed. Used in <em>Auto</em> mode only.</td></tr>
+<tr><td>Cooldown steps</td><td><samp>2</samp></td><td>If there is not enough free RAM to load a step's input, the manager passes that step a file path instead and does not try RAM again for the next <em>N</em> runs of that step. This stops it from switching back and forth when memory is tight. The counter restarts for each folder. A cooldown takes priority over <em>Lookahead length</em>. Used in <em>Auto</em> mode only.</td></tr>
 <tr><td>Safety overhead fraction</td><td><samp>0.15</samp></td><td>Fraction of available memory reserved as overhead (15% by default).</td></tr>
-<tr><td>Data size multiplier</td><td><samp>2.0</samp></td><td>Multiplier applied to estimated data size to account for working copies.</td></tr></table>
+<tr><td>Data size multiplier</td><td><samp>2.0</samp></td><td>Before loading a file into memory, the manager checks that free RAM is at least <em>multiplier</em> &times; the file size, plus the safety overhead. The factor allows for the working copies a function makes while it runs. Higher values are more cautious and send more steps to disk; lower values load more data into RAM. Used by the memory check in <em>Auto</em> mode.</td></tr></table>
+<p><strong>Example.</strong> A 10 GB file with a multiplier of 2.0 and a safety overhead of 0.15 needs about 23.5 GB of free RAM: 2 &times; 10 GB for the data and its copies, plus a 15% margin of free RAM. With less than that, the manager passes the file path instead.</p>
 <h2 id="tools-menu">Tools menu</h2>
 <table><tr><th>Command</th><th>Purpose</th></tr>
 <tr><td><strong>Show Execution Plan</strong></td><td>Lists executable steps, virtual inputs*, run order, and issues before execution.</td></tr>
