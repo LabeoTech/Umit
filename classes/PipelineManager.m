@@ -16141,6 +16141,10 @@ classdef PipelineManager < handle
                 'ButtonPushedFcn',@onReset,...
                 'Tooltip','Reset Parameters to default values');
 
+            if exist('initializeUmitTheme', 'file') == 2
+                initializeUmitTheme(dlg);
+            end
+
             uiwait(dlg);
 
             function onSave(~,~)

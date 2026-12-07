@@ -98,6 +98,7 @@ cancelButton.Layout.Row = 7;
 cancelButton.Layout.Column = 2;
 
 dialogFigure.CloseRequestFcn = @(~, ~) iCompleteDialog(dialogFigure, []);
+initializeUmitTheme(dialogFigure);
 placeAppInsideCaller(callerFigure, dialogFigure, 'center');
 dialogFigure.Visible = 'on';
 drawnow
