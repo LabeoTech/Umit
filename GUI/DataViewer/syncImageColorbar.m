@@ -61,7 +61,10 @@ function cb = syncImageColorbar(ax, cb, show, varargin)
     end
 
     % Follow the theme: ticks, box and label use the axes ruler color.
-    cb.Color = ax.XColor;
+    % Skip the set when unchanged: each assignment triggers a colorbar update.
+    if ~isequal(cb.Color, ax.XColor)
+        cb.Color = ax.XColor;
+    end
 
     if ~isempty(label)
         cb.Label.String = char(label);

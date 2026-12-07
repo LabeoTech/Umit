@@ -38,16 +38,14 @@ arguments
 end
 
 toolboxRoot = fileparts(mfilename('fullpath'));
-allToolboxFolders = splitPathEntries(genpath(toolboxRoot));
-isExcluded = cellfun(@(folder) isExcludedFolder(folder, toolboxRoot), ...
-    allToolboxFolders);
-requiredFolders = allToolboxFolders(~isExcluded);
+requiredFolders = listProductionFolders(toolboxRoot);
 currentFolders = splitPathEntries(path);
 
 isInToolbox = cellfun(@(folder) isSameOrDescendant(folder, toolboxRoot), ...
     currentFolders);
-excludedFoldersOnPath = currentFolders(isInToolbox & cellfun( ...
-    @(folder) isExcludedFolder(folder, toolboxRoot), currentFolders));
+toolboxFoldersOnPath = currentFolders(isInToolbox);
+excludedFoldersOnPath = toolboxFoldersOnPath(cellfun( ...
+    @(folder) isExcludedFolder(folder, toolboxRoot), toolboxFoldersOnPath));
 
 if ispc
     isPresent = cellfun( ...
@@ -90,6 +88,37 @@ if result.SaveStatus ~= 0
     warning('umIT:Path:SaveFailed', ...
         ['The umIT folders were fixed for this MATLAB session, but ' ...
          'MATLAB could not save the updated path permanently.']);
+end
+end
+
+function folders = listProductionFolders(toolboxRoot)
+%LISTPRODUCTIONFOLDERS Production folders below the toolbox root, as GENPATH minus exclusions.
+%
+% Same result as filtering genpath(toolboxRoot) with isExcludedFolder, but excluded
+% folders (.git, docs, test, local underscore folders) are never entered, so the
+% walk skips the large fixture and history trees. Like GENPATH, it skips class
+% (@), package (+), private and resources folders.
+
+folders = {toolboxRoot};
+pending = {toolboxRoot};
+while ~isempty(pending)
+    parent = pending{end};
+    pending(end) = [];
+    entries = dir(parent);
+    entries = entries([entries.isdir]);
+    for iEntry = 1:numel(entries)
+        name = entries(iEntry).name;
+        if any(name(1) == ['.', '@', '+']) || ...
+                any(strcmp(name, {'private', 'resources'}))
+            continue
+        end
+        child = fullfile(parent, name);
+        if isExcludedFolder(child, toolboxRoot)
+            continue
+        end
+        folders{end + 1} = child; %#ok<AGROW>
+        pending{end + 1} = child; %#ok<AGROW>
+    end
 end
 end
 
