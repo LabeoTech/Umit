@@ -10,6 +10,8 @@ function [filterSetIDs, accepted] = promptSelectFilterSets(parentFigure, filterS
 %   when none is chosen or the dialog is cancelled. PARENTFIGURE positions the
 %   dialog and may be [].
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 filterSetIDs = {};
 accepted = false;
 if isempty(filterSets) || height(filterSets) == 0

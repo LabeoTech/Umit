@@ -23,6 +23,8 @@ arguments
     opts.Choice (1,1) string {mustBeMember(opts.Choice, ["repair", "cancel"])} = "cancel"
 end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 result = struct('changed', false, 'message', '', 'severity', 'info');
 try
     summary = describeFolderRigLedger(saveFolder);

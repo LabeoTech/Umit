@@ -48,6 +48,7 @@ dialogFigure = uifigure( ...
     'Resize', 'off', ...
     'WindowStyle', 'modal', ...
     'Position', iCenteredPosition(parentFigure, [520 319]));
+dialogFigure.DeleteFcn = @(~, ~) restoreFocusTo(parentFigure);
 
 layout = uigridlayout(dialogFigure, [8 3]);
 layout.RowHeight = {28, 28, 28, 28, 28, 28, 30, 32};
@@ -150,6 +151,7 @@ initializeUmitTheme(dialogFigure);
         end
 
         selectedFolder = uigetdir(startFolder, 'Select default folder');
+        restoreFocusTo(dialogFigure);
         if ~isequal(selectedFolder, 0)
             folderField.Value = selectedFolder;
         end

@@ -8,6 +8,8 @@ function result = promptAcknowledgeRigConflict(parentFigure, saveFolder)
 %   UMITRigLedger.acknowledgeConflict with Origin 'DataViewer'. RESULT has
 %   fields changed, message and severity (see runFolderRigBindingDialog).
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 result = struct('changed', false, 'message', '', 'severity', 'info');
 saveFolder = char(string(saveFolder));
 try

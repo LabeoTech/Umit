@@ -13,6 +13,8 @@ function result = runFolderRigBindingDialog(parentFigure, saveFolder)
 %   'warning' or 'error') for DataViewer's status bar. Errors are shown in
 %   a uialert and reported in RESULT, never rethrown.
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 result = struct('changed', false, 'message', '', 'severity', 'info');
 saveFolder = char(string(saveFolder));
 try

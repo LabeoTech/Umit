@@ -36,6 +36,8 @@ function opts = promptExportMovie(parentFigure, view, options)
         options.Defaults (1, 1) struct = struct()
     end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
     opts = iDefaults(view);
     overrides = fieldnames(options.Defaults);
     for iField = 1:numel(overrides)

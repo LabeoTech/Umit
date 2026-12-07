@@ -33,6 +33,8 @@ arguments
     opts.RequireIncludedEvents (1,1) logical = false
 end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 result = struct('changed', false, 'message', '', 'severity', 'info');
 try
     repetitions = evObj.listRepetitions(conditionName);

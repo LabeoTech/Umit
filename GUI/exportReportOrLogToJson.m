@@ -22,6 +22,8 @@ function result = exportReportOrLogToJson(parentFigure, startFolder)
 %
 %   See also exportMatToJson.
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 if nargin < 2 || isempty(startFolder) || ~isfolder(startFolder)
     startFolder = pwd;
 end

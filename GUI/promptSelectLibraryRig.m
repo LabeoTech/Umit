@@ -12,6 +12,8 @@ function rigUUID = promptSelectLibraryRig(parentFigure, varargin)
 %   what to report). PARENTFIGURE positions the dialog and may be [] or
 %   still hidden; the empty-library alert is shown only on a visible one.
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 p = inputParser;
 p.FunctionName = 'promptSelectLibraryRig';
 addParameter(p, 'Title', 'Choose a rig', @(x) ischar(x) || (isstring(x) && isscalar(x)));

@@ -10,6 +10,8 @@ function sessionInfo = promptAddSessionDialog(callerFigure, subjectInfo, saveFol
 %   displayName, description, acquisitionDate (processedDataFolder is not
 %   set here -- callers add it before calling UMITProjectStore.addSession).
 
+cleanupFocus = onCleanup(@() restoreFocusTo(callerFigure));  % return focus to the caller on every exit
+
 sessionInfo = [];
 inferredDate = getSessionAcquisitionDatePrefill(saveFolder);
 % Read-only preview of the SaveFolder's rig (its rig ledger); sessions keep

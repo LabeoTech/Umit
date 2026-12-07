@@ -45,6 +45,8 @@ arguments
     opts.Interactive (1,1) logical = true
 end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 wasCleared = false;
 message = '';
 [kind, lockError] = iLockKind(ME);

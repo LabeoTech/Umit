@@ -8,6 +8,8 @@ function showProjectLedgerHistoryDialog(parentFigure, folder)
 %
 %   See also formatProjectLedgerHistory, showRigLedgerHistoryDialog.
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 try
     lines = formatProjectLedgerHistory(folder);
 catch ME

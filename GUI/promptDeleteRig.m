@@ -28,6 +28,8 @@ arguments
     opts.ConfirmRigID (1,:) char = ''
 end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 result = struct('changed', false, 'message', '', 'severity', 'info', 'rigID', '');
 try
     store = UMITRigStore.open(rigUUID);

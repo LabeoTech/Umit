@@ -41,6 +41,8 @@ arguments
     opts.IfExists (1,1) string {mustBeMember(opts.IfExists, ["cancel", "copy"])} = "cancel"
 end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 result = struct('changed', false, 'message', '', 'severity', 'info', ...
     'rigUUID', '', 'rigID', '', 'filterSetsAdded', {{}});
 try

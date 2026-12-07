@@ -27,6 +27,8 @@ function result = exportViewerMovieInteractive(view, parentFigure, options)
         options.Options struct = struct()
     end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
     result = struct('Success', false, 'Cancelled', false, 'File', '', ...
         'Message', '', 'Severity', 'info');
 

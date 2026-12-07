@@ -35,6 +35,8 @@ arguments
     opts.Choice (1,1) string {mustBeMember(opts.Choice, ["add", "addActive", "skip"])} = "skip"
 end
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 saveFolder = char(saveFolder);
 result = struct('changed', false, 'state', 'error', 'resourceUUID', '', ...
     'message', '', 'severity', 'info');

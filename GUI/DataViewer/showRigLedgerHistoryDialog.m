@@ -6,6 +6,8 @@ function showRigLedgerHistoryDialog(parentFigure, saveFolder)
 %   Displays formatRigLedgerHistory in a modal window. Never writes. An
 %   invalid ledger is reported in a uialert.
 
+cleanupFocus = onCleanup(@() restoreFocusTo(parentFigure));  % return focus to the caller on every exit
+
 try
     lines = formatRigLedgerHistory(saveFolder);
 catch ME
