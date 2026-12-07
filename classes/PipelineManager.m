@@ -16249,6 +16249,8 @@ classdef PipelineManager < handle
                 'ButtonPushedFcn', @onReset);
             resetButton.Layout.Column = 2;
 
+            obj.themeParameterContainer(container);
+
             function onEdited(~, ~)
                 applyButton.Text = 'Apply *';
             end
@@ -16285,7 +16287,7 @@ classdef PipelineManager < handle
             end
         end
 
-        function showParameterMessage(~, container, msg)
+        function showParameterMessage(obj, container, msg)
             %SHOWPARAMETERMESSAGE Fill a container with a single centered label.
 
             gl = uigridlayout(container, [1 1]);
@@ -16295,6 +16297,29 @@ classdef PipelineManager < handle
                 'HorizontalAlignment', 'center', ...
                 'WordWrap', 'on', ...
                 'FontColor', [0.5 0.5 0.5]);
+            obj.themeParameterContainer(container);
+        end
+
+        function themeParameterContainer(~, container)
+            %THEMEPARAMETERCONTAINER Re-apply the dark theme to rebuilt parameter controls.
+            %
+            %   The container's content is recreated on every step selection, after
+            %   the hosting figure's startup theme pass, so new controls would
+            %   otherwise keep the App Designer light defaults. Light mode (and a
+            %   figure that was never themed) is left unchanged.
+
+            fig = ancestor(container, 'figure');
+            if isempty(fig) || ~isappdata(fig, 'UmitTheme') || ...
+                    ~strcmp(getappdata(fig, 'UmitTheme'), 'dark') || ...
+                    exist('setGUIcolorScheme', 'file') ~= 2
+                return
+            end
+
+            try
+                setGUIcolorScheme(container, 'dark');
+            catch
+                % Theming is cosmetic; never block editing parameters.
+            end
         end
 
         function alertParameterError(~, container, msg)
