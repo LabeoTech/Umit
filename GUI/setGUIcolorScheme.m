@@ -6,6 +6,8 @@ function setGUIcolorScheme(parentHandle, mode)
 %   The function updates UI component colors without changing plotted data
 %   colors. Icon and image paths whose filename stem ends in "Black" or
 %   "White" are switched to the matching theme when the paired file exists.
+%   The native figure theme of R2025a and newer is not changed here: on
+%   those releases umIT follows it (see getNativeThemeMode).
 
 if ~(isscalar(parentHandle) && isgraphics(parentHandle))
     error('Umitoolbox:setGUIcolorScheme:InvalidHandle', ...
@@ -14,6 +16,10 @@ end
 
 mode = iNormalizeMode(mode);
 palette = iLoadPalette(mode);
+
+% ShadowColor is deprecated on releases with native figure themes (R2025a+).
+skipShadowColor = iHasNativeTheme(iFindParentFigure(parentHandle));
+
 allHandles = findall(parentHandle);
 
 for idx = 1:numel(allHandles)
@@ -35,7 +41,8 @@ for idx = 1:numel(allHandles)
         continue
     end
 
-    iApplyComponentColors(graphicHandle, className, palette);
+    iApplyComponentColors(graphicHandle, className, palette, ...
+        skipShadowColor);
 end
 
 figureHandle = iFindParentFigure(parentHandle);
@@ -85,7 +92,8 @@ excludedClasses = {
 tf = ismember(className, excludedClasses);
 end
 
-function iApplyComponentColors(graphicHandle, className, palette)
+function iApplyComponentColors(graphicHandle, className, palette, ...
+    skipShadowColor)
 if isa(graphicHandle, 'matlab.ui.Figure')
     iSafeSet(graphicHandle, 'Color', palette.FigureBackground);
     return
@@ -120,7 +128,12 @@ iSafeSet(graphicHandle, 'ForegroundColor', palette.Foreground);
 iSafeSet(graphicHandle, 'FontColor', palette.Foreground);
 iSafeSet(graphicHandle, 'BorderColor', palette.Border);
 iSafeSet(graphicHandle, 'HighlightColor', palette.Border);
-iSafeSet(graphicHandle, 'ShadowColor', palette.Border);
+% ShadowColor (uipanel, uibuttongroup) is deprecated from R2025a, which warns
+% on every set and points to BorderColor, already applied above. R2024b keeps
+% setting it so its appearance does not change.
+if ~(skipShadowColor && isprop(graphicHandle, 'BorderColor'))
+    iSafeSet(graphicHandle, 'ShadowColor', palette.Border);
+end
 end
 
 function tf = iUsesTransparentBackground(className)
@@ -247,6 +260,11 @@ elseif isfolder(assetFolder)
 end
 
 assetPath = '';
+end
+
+function tf = iHasNativeTheme(figureHandle)
+tf = ~isempty(figureHandle) && isprop(figureHandle, 'Theme') && ...
+    isa(figureHandle.Theme, 'matlab.graphics.theme.GraphicsTheme');
 end
 
 function figureHandle = iFindParentFigure(graphicHandle)

@@ -1,5 +1,9 @@
 classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGUITheme < matlab.unittest.TestCase
-%TESTGUITHEME Tests for umIT GUI preferences and R2024b theme handling.
+%TESTGUITHEME Tests for umIT GUI preferences and theme handling.
+%
+%   Releases with a native figure theme (R2025a+) are simulated through the
+%   getNativeThemeMode override, so this class tests both behaviors on every
+%   release.
 
     properties
         RepoRoot
@@ -17,6 +21,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGUITheme < matlab
                 };
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
                 requiredFolders));
+
+            % Most tests exercise the umIT preference, which applies when MATLAB
+            % has no native figure theme (before R2025a). The native-theme
+            % tests override this per test.
+            getNativeThemeMode('Override', 'none');
+            testCase.addTeardown(@() getNativeThemeMode('Override', 'clear'));
         end
     end
 
@@ -343,9 +353,108 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGUITheme < matlab
             testCase.verifyEqual(darkLabel.FontColor, ...
                 [1.00 0.35 0.35], 'AbsTol', 1e-12);
         end
+
+        function testNativeThemeModeOverrideSeam(testCase)
+            testCase.useNativeTheme('none');
+            testCase.verifyEqual(getNativeThemeMode(), '');
+            getNativeThemeMode('Override', 'dark');
+            testCase.verifyEqual(getNativeThemeMode(), 'dark');
+            getNativeThemeMode('Override', 'light');
+            testCase.verifyEqual(getNativeThemeMode(), 'light');
+            testCase.verifyError(@() getNativeThemeMode( ...
+                'Override', 'system'), ...
+                'Umitoolbox:getNativeThemeMode:InvalidOverride');
+        end
+
+        function testNativeThemeIsReadFromFigureOnlyWhenSupported(testCase)
+            % Uses the real figure property: '' before R2025a (placeholder
+            % Theme), the figure's own light/dark mode from R2025a.
+            testCase.addTeardown(@() getNativeThemeMode('Override', 'none'));
+            testCase.addTeardown(@() getNativeThemeMode('Refresh', true));
+            getNativeThemeMode('Override', 'clear');
+
+            figureHandle = testCase.newFigure();
+            supported = isprop(figureHandle, 'Theme') && ...
+                isa(figureHandle.Theme, 'matlab.graphics.theme.GraphicsTheme');
+
+            if supported
+                theme(figureHandle, 'dark');
+                testCase.verifyEqual( ...
+                    getNativeThemeMode('Figure', figureHandle), 'dark');
+                theme(figureHandle, 'light');
+                testCase.verifyEqual( ...
+                    getNativeThemeMode('Figure', figureHandle), 'light');
+                testCase.verifyEqual(getNativeThemeMode(), 'light');
+            else
+                testCase.verifyEqual( ...
+                    getNativeThemeMode('Figure', figureHandle), '');
+                testCase.verifyEqual(getNativeThemeMode(), '');
+            end
+        end
+
+        function testDarkNativeThemeIsFollowedInsteadOfLightPreference(testCase)
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            setUmitTheme('light', 'PreferencesFolder', preferencesFolder);
+            testCase.useNativeTheme('dark');
+            figureHandle = testCase.newFigure();
+
+            mode = initializeUmitTheme(figureHandle, 'ShowMenu', true, ...
+                'PreferencesFolder', preferencesFolder);
+
+            testCase.verifyEqual(mode, 'dark');
+            testCase.verifyEqual(figureHandle.Color, [0.27 0.27 0.27], ...
+                'AbsTol', 1e-12);
+            testCase.verifyEqual(getappdata(figureHandle, 'UmitTheme'), ...
+                'dark');
+            testCase.verifyEmpty(findall(figureHandle, ...
+                'Type', 'uimenu', 'Tag', 'UmitThemeMenu'));
+            testCase.verifyEqual(getUmitTheme( ...
+                'PreferencesFolder', preferencesFolder), 'light');
+        end
+
+        function testLightNativeThemeIsFollowedInsteadOfDarkPreference(testCase)
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            setUmitTheme('dark', 'PreferencesFolder', preferencesFolder);
+            testCase.useNativeTheme('light');
+            figureHandle = testCase.newFigure();
+            figureHandle.Color = [0.20 0.30 0.40];
+
+            mode = initializeUmitTheme(figureHandle, 'ShowMenu', true, ...
+                'PreferencesFolder', preferencesFolder);
+
+            testCase.verifyEqual(mode, 'light');
+            testCase.verifyEqual(figureHandle.Color, [0.20 0.30 0.40], ...
+                'AbsTol', 1e-12);
+            testCase.verifyEqual(getappdata(figureHandle, 'UmitTheme'), ...
+                'light');
+            testCase.verifyEmpty(findall(figureHandle, ...
+                'Type', 'uimenu', 'Tag', 'UmitThemeMenu'));
+            testCase.verifyEqual(getUmitTheme( ...
+                'PreferencesFolder', preferencesFolder), 'dark');
+        end
+
+        function testPanelsAreThemedWithoutDeprecationWarnings(testCase)
+            figureHandle = testCase.newFigure();
+            panel = uipanel(figureHandle);
+            group = uibuttongroup(figureHandle);
+
+            testCase.verifyWarningFree( ...
+                @() setGUIcolorScheme(figureHandle, 'dark'));
+            testCase.verifyEqual(panel.BorderColor, ...
+                group.BorderColor, 'AbsTol', 1e-12);
+            testCase.verifyWarningFree( ...
+                @() setGUIcolorScheme(figureHandle, 'light'));
+        end
     end
 
     methods (Access = private)
+        function useNativeTheme(testCase, mode)
+            % Simulate a MATLAB release whose native figure theme is MODE
+            % ('none': a release without one).
+            getNativeThemeMode('Override', mode);
+            testCase.addTeardown(@() getNativeThemeMode('Override', 'none'));
+        end
+
         function folder = newTemporaryFolder(testCase, createNow)
             folder = tempname;
             testCase.TemporaryFolders{end+1} = folder;

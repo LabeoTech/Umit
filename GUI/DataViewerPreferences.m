@@ -5,6 +5,10 @@ classdef DataViewerPreferences
 %   umIT application preferences file. Theme remains the shared root theme
 %   used by all umIT apps. Preferences never write dataset, Project, Rig,
 %   or SaveFolder metadata.
+%
+%   On releases with a native figure theme (R2025a and newer, see
+%   getNativeThemeMode) the theme returned by load and save is the native
+%   one and the stored theme preference is never overwritten.
 
     methods (Static)
         function preferences = defaults()
@@ -43,10 +47,16 @@ classdef DataViewerPreferences
 
             preferences = DataViewerPreferences.normalize( ...
                 saved, options.AvailableColormaps);
+            preferences = DataViewerPreferences.followNativeTheme(preferences);
         end
 
         function [preferencesFile, preferences] = save(preferences, varargin)
             %SAVE Validate and atomically persist DataViewer preferences.
+            %
+            %   On releases with a native figure theme (R2025a and newer) the
+            %   theme follows MATLAB: the stored theme preference is left
+            %   untouched, so it still applies on releases without one, and
+            %   the returned theme is the native one.
 
             options = DataViewerPreferences.parseOptions(varargin{:});
             preferences = DataViewerPreferences.normalize( ...
@@ -55,10 +65,16 @@ classdef DataViewerPreferences
             rootPreferences = readUmitPreferences( ...
                 options.PreferencesFolder, true);
             rootPreferences.schemaVersion = 1;
-            rootPreferences.theme = preferences.theme;
+            if isempty(getNativeThemeMode())
+                rootPreferences.theme = preferences.theme;
+            elseif ~isfield(rootPreferences, 'theme')
+                rootPreferences.theme = DataViewerPreferences.defaults().theme;
+            end
             rootPreferences.dataViewer = rmfield(preferences, 'theme');
             preferencesFile = writeUmitPreferences( ...
                 rootPreferences, options.PreferencesFolder);
+
+            preferences = DataViewerPreferences.followNativeTheme(preferences);
         end
 
         function [preferencesFile, preferences] = reset(varargin)
@@ -158,6 +174,14 @@ classdef DataViewerPreferences
     end
 
     methods (Static, Access = private)
+        function preferences = followNativeTheme(preferences)
+            %FOLLOWNATIVETHEME Replace the theme by the native one, if any.
+            nativeMode = getNativeThemeMode();
+            if ~isempty(nativeMode)
+                preferences.theme = nativeMode;
+            end
+        end
+
         function preferences = normalize(value, availableColormaps)
             preferences = DataViewerPreferences.defaults();
             if ~(isstruct(value) && isscalar(value))

@@ -34,8 +34,14 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDataViewerManagem
             testCase.verifyNotEmpty(app.PreferencesMenu.MenuSelectedFcn);
             testCase.verifyEmpty(findall(app.UIFigure, ...
                 'Type', 'uimenu', 'Tag', 'UmitThemeMenu'));
+            % The theme is the native MATLAB one where it exists (R2025a+),
+            % the stored umIT preference otherwise.
+            expectedTheme = getNativeThemeMode();
+            if isempty(expectedTheme)
+                expectedTheme = getUmitTheme();
+            end
             testCase.verifyEqual(getappdata(app.UIFigure, 'UmitTheme'), ...
-                getUmitTheme());
+                expectedTheme);
         end
 
         function testPreferencesDialogOpens(testCase)

@@ -7,7 +7,12 @@ function mode = initializeUmitTheme(figureHandle, varargin)
 %       'ThemeChangedFcn', @(mode) updateAppColors(mode))
 %
 %   Light mode leaves the App Designer appearance unchanged at startup.
-%   Dark mode is applied immediately. When ShowMenu is true, a Theme menu
+%   Dark mode is applied immediately.
+%
+%   On R2025a and newer, where figures have a native light/dark theme
+%   (getNativeThemeMode), the figure follows that theme: the saved umIT
+%   preference is ignored and no Theme menu is added. Earlier releases use
+%   the saved preference. When ShowMenu is true, a Theme menu
 %   is added to the supplied figure. Menu selections affect this figure
 %   only; other open apps adopt the preference when they next start. An
 %   optional ThemeChangedFcn can update app-specific graphics that the
@@ -29,7 +34,16 @@ if ~isempty(p.Results.ThemeChangedFcn)
         p.Results.ThemeChangedFcn);
 end
 
-mode = getUmitTheme('PreferencesFolder', preferencesFolder);
+% From R2025a MATLAB has a native light/dark figure theme; umIT follows it and
+% ignores its own preference (and shows no Theme menu). Earlier releases use
+% the umIT preference.
+nativeMode = getNativeThemeMode();
+followsNative = ~isempty(nativeMode);
+if followsNative
+    mode = nativeMode;
+else
+    mode = getUmitTheme('PreferencesFolder', preferencesFolder);
+end
 setappdata(figureHandle, 'UmitTheme', mode);
 
 if strcmp(mode, 'dark')
@@ -38,7 +52,7 @@ end
 
 iInvokeThemeChangedFcn(figureHandle, mode);
 
-if p.Results.ShowMenu
+if p.Results.ShowMenu && ~followsNative
     iEnsureThemeMenu(figureHandle, preferencesFolder, mode);
 end
 

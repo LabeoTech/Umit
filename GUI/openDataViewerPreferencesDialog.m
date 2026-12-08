@@ -69,6 +69,18 @@ themeDropDown = uidropdown(layout, ...
 themeDropDown.Layout.Row = 1;
 themeDropDown.Layout.Column = [2 3];
 
+% R2025a and newer: umIT follows MATLAB's native light/dark theme.
+followsNativeTheme = ~isempty(getNativeThemeMode());
+if followsNativeTheme
+    nativeThemeExplanation = ['The theme follows MATLAB''s own light/dark ' ...
+        'theme (R2025a and newer), so it cannot be changed here. Change ' ...
+        'it in MATLAB''s appearance settings or in the operating-system ' ...
+        'theme.'];
+    themeDropDown.Enable = 'off';
+    themeDropDown.Tooltip = nativeThemeExplanation;
+    themeLabel.Tooltip = nativeThemeExplanation;
+end
+
 colormapLabel = uilabel(layout, 'Text', 'Default colormap');
 colormapLabel.Layout.Row = 2;
 colormapLabel.Layout.Column = 1;
@@ -162,7 +174,9 @@ initializeUmitTheme(dialogFigure);
         if ~ismember(defaults.defaultColormap, colormapKeys)
             defaults.defaultColormap = colormapKeys{1};
         end
-        themeDropDown.Value = defaults.theme;
+        if ~followsNativeTheme
+            themeDropDown.Value = defaults.theme;
+        end
         colormapDropDown.Value = defaults.defaultColormap;
         colorbarCheckBox.Value = defaults.showColorbar;
         reopenCheckBox.Value = defaults.reopenLastFile;

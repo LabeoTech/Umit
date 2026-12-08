@@ -127,6 +127,13 @@ classdef DataViewerSplash < handle
             if isVisible
                 obj.Figure.Visible = 'on';
                 drawnow
+                % A displayed figure has resolved the native light/dark theme
+                % (R2025a+): cache it so the rest of start-up follows it
+                % without showing another window.
+                try
+                    getNativeThemeMode('Figure', obj.Figure);
+                catch
+                end
             end
         end
 

@@ -14,6 +14,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDataViewerPrefere
                 testCase.RepoRoot
                 fullfile(testCase.RepoRoot, 'GUI')
                 fullfile(testCase.RepoRoot, 'subFunc')}));
+
+            % Most tests exercise the stored theme preference, which applies
+            % when MATLAB has no native figure theme (before R2025a). The
+            % native-theme tests below override this per test.
+            getNativeThemeMode('Override', 'none');
+            testCase.addTeardown(@() getNativeThemeMode('Override', 'clear'));
         end
     end
 
@@ -280,6 +286,93 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDataViewerPrefere
                 'AppliedPreferences'), saved);
         end
 
+        function testNativeThemeIsFollowedAndStoredPreferenceKept(testCase)
+            colormaps = {'parula', 'hot'};
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            testCase.writePreferences(preferencesFolder, struct( ...
+                'schemaVersion', 1, 'theme', 'light', 'futureSetting', 17));
+            testCase.useNativeTheme('dark');
+
+            loaded = DataViewerPreferences.load( ...
+                'PreferencesFolder', preferencesFolder, ...
+                'AvailableColormaps', colormaps);
+            testCase.verifyEqual(loaded.theme, 'dark');
+
+            edited = loaded;
+            edited.theme = 'light';
+            edited.defaultColormap = 'hot';
+            [~, returned] = DataViewerPreferences.save(edited, ...
+                'PreferencesFolder', preferencesFolder, ...
+                'AvailableColormaps', colormaps);
+            testCase.verifyEqual(returned.theme, 'dark');
+
+            saved = jsondecode(fileread(fullfile( ...
+                preferencesFolder, 'appPreferences.json')));
+            testCase.verifyEqual(saved.theme, 'light');
+            testCase.verifyEqual(saved.futureSetting, 17);
+            testCase.verifyEqual(saved.dataViewer.defaultColormap, 'hot');
+
+            DataViewerPreferences.reset( ...
+                'PreferencesFolder', preferencesFolder, ...
+                'AvailableColormaps', colormaps);
+            saved = jsondecode(fileread(fullfile( ...
+                preferencesFolder, 'appPreferences.json')));
+            testCase.verifyEqual(saved.theme, 'light');
+
+            % Without a native theme the stored preference applies again.
+            getNativeThemeMode('Override', 'none');
+            loaded = DataViewerPreferences.load( ...
+                'PreferencesFolder', preferencesFolder, ...
+                'AvailableColormaps', colormaps);
+            testCase.verifyEqual(loaded.theme, 'light');
+        end
+
+        function testDialogLocksThemeWhenNativeThemeIsFollowed(testCase)
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            testCase.writePreferences(preferencesFolder, struct( ...
+                'schemaVersion', 1, 'theme', 'dark'));
+            testCase.useNativeTheme('light');
+            parentFigure = uifigure('Visible', 'off');
+            testCase.addTeardown(@() iDeleteFigure(parentFigure));
+            dialogFigure = openDataViewerPreferencesDialog( ...
+                parentFigure, {'Parula', 'Hot'}, {'parula', 'hot'}, [], ...
+                'PreferencesFolder', preferencesFolder);
+            testCase.addTeardown(@() iDeleteFigure(dialogFigure));
+
+            themeDropDown = findall(dialogFigure, 'Tag', 'ThemeDropDown');
+            testCase.verifyEqual(char(themeDropDown.Enable), 'off');
+            testCase.verifyEqual(themeDropDown.Value, 'light');
+            testCase.verifyNotEmpty(char(string(themeDropDown.Tooltip)));
+
+            resetButton = findall(dialogFigure, ...
+                'Tag', 'ResetDataViewerPreferencesButton');
+            resetFunction = resetButton.ButtonPushedFcn;
+            resetFunction(resetButton, []);
+            testCase.verifyEqual(themeDropDown.Value, 'light');
+
+            saveButton = findall(dialogFigure, ...
+                'Tag', 'SaveDataViewerPreferencesButton');
+            saveFunction = saveButton.ButtonPushedFcn;
+            saveFunction(saveButton, []);
+            saved = jsondecode(fileread(fullfile( ...
+                preferencesFolder, 'appPreferences.json')));
+            testCase.verifyEqual(saved.theme, 'dark');
+        end
+
+        function testDialogThemeStaysEditableWithoutNativeTheme(testCase)
+            preferencesFolder = testCase.newTemporaryFolder(true);
+            parentFigure = uifigure('Visible', 'off');
+            testCase.addTeardown(@() iDeleteFigure(parentFigure));
+            dialogFigure = openDataViewerPreferencesDialog( ...
+                parentFigure, {'Parula', 'Hot'}, {'parula', 'hot'}, [], ...
+                'PreferencesFolder', preferencesFolder);
+            testCase.addTeardown(@() iDeleteFigure(dialogFigure));
+
+            themeDropDown = findall(dialogFigure, 'Tag', 'ThemeDropDown');
+            testCase.verifyEqual(char(themeDropDown.Enable), 'on');
+            testCase.verifyEmpty(char(string(themeDropDown.Tooltip)));
+        end
+
         function testShowColorbarDefaultsOnAndRejectsNonLogical(testCase)
             testCase.verifyTrue(DataViewerPreferences.defaults().showColorbar);
 
@@ -366,6 +459,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDataViewerPrefere
     end
 
     methods (Access = private)
+        function useNativeTheme(testCase, mode)
+            % Simulate a MATLAB release whose native figure theme is MODE.
+            getNativeThemeMode('Override', mode);
+            testCase.addTeardown(@() getNativeThemeMode('Override', 'none'));
+        end
+
         function folder = newTemporaryFolder(testCase, createNow)
             folder = tempname;
             testCase.TemporaryFolders{end + 1} = folder;
