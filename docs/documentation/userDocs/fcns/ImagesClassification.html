@@ -69,8 +69,12 @@ nav_order: 1
       The <samp>ArchiveOldData</samp> parameter decides whether the deleted files are first kept in a zip file (see below). It is on by default. In <em>DataViewer</em>, once the import parameters are set, <strong>File &gt; Import &gt; from .bin</strong> shows a dialog saying that the folder already contains imported data and whether it will be archived or deleted for good. <strong>Details</strong> lists the files that will be deleted and those that are kept. <strong>Continue</strong> imports with the current setting and <strong>Cancel</strong> leaves the folder unchanged. When <samp>ArchiveOldData</samp> is off, <strong>Archive + Continue</strong> imports with the old data archived. The function itself never asks: a direct MATLAB call uses <samp>ArchiveOldData</samp> (true by default), and pipelines are not refused for a used SaveFolder. The MATLAB command window shows when the archive starts and when it is finished.
     </p>
     <p style="text-align: center;">
-      <img src="../../assets/img/current/dataviewer-fresh-import-dialog.png" alt="Fresh import dialog in DataViewer listing the seven files that will be deleted, saying that raw files and ledgers are kept, with Continue and Cancel" width="472"><br>
-      <em>DataViewer lists what a fresh import deletes before it starts.</em>
+      <img src="../../assets/img/current/dataviewer-fresh-import-dialog-archive-on.png" alt="Data already imported dialog in DataViewer with ArchiveOldData on, saying the previous data is archived in a backup zip, with Details, Continue and Cancel" width="480"><br>
+      <em>ArchiveOldData on (default): the previous data is archived in a zip before it is deleted.</em>
+    </p>
+    <p style="text-align: center;">
+      <img src="../../assets/img/current/dataviewer-fresh-import-dialog.png" alt="Data already imported dialog in DataViewer with ArchiveOldData off and Details expanded, listing the seven files that will be deleted and the files that are kept, with Archive + Continue, Continue and Cancel" width="480"><br>
+      <em>ArchiveOldData off, Details expanded: the files that will be deleted and those that are kept, and the Archive + Continue option.</em>
     </p>
     <h3 id="parameters">Parameters</h3>
     <hr>
