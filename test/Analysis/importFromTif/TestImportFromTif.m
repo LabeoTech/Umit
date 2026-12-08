@@ -426,7 +426,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImportFromTif < m
                 'ExposureMsec', 0.5, 'IlluminationColor', 'Green'));
 
             [outFile, rigResolution] = importFromTif(rawFolder2, saveFolder, ...
-                'BinningSpatial', 2, 'backupOpts', 'GENBACKUP');
+                'BinningSpatial', 2, 'ArchiveOldData', true);
 
             testCase.verifyEqual(outFile, {'green.dat'});
             testCase.verifyFalse(isfile(fullfile(saveFolder, 'red.dat')), ...
@@ -464,9 +464,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImportFromTif < m
                     AcqInfoStream = struct('Width', 5);
                     save(fullfile(saveFolder, 'AcqInfos.mat'), 'AcqInfoStream');
                 end
-                % Explicit backupOpts: an empty one would open the
-                % confirmation dialog in a desktop MATLAB.
-                outFile = importFromTif(rawFolder, saveFolder, 'backupOpts', 'ERASE');
+                outFile = importFromTif(rawFolder, saveFolder, 'ArchiveOldData', false);
                 testCase.verifyEqual(outFile, {'red.dat'});
                 AcqInfoStream = localLoadAcqInfo(fullfile(saveFolder, 'AcqInfos.mat'));
                 testCase.verifyEqual(AcqInfoStream.Width, 5);
@@ -494,7 +492,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImportFromTif < m
                 'ExposureMsec', 0.4, 'IlluminationColor', 'Red'));
 
             [~, rigResolution] = importFromTif(rawFolder, saveFolder, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             ledger = UMITRigLedger.read(saveFolder);
             testCase.verifyEqual(cellfun(@(e) e.type, ledger.events, 'UniformOutput', false), ...

@@ -44,7 +44,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture('emptyRigLibrary')}) Te
             mkdir(saveFolder);
 
             [~, rigResolution] = ImagesClassification(fixtureFolder, saveFolder, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             testCase.verifyEqual(UMITRigLedger.read(saveFolder).state, 'NoRig');
             testCase.verifyEqual(rigResolution.ledgerState, 'NoRig');
@@ -64,7 +64,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture('emptyRigLibrary')}) Te
             mkdir(saveFolder);
 
             [~, rigResolution] = testCase.verifyWarning( ...
-                @() ImagesClassification(rawFolder, saveFolder, 'backupOpts', 'ERASE'), ...
+                @() ImagesClassification(rawFolder, saveFolder, 'ArchiveOldData', false), ...
                 'Umitoolbox:ImagesClassification:ImportedWithoutCoregistration');
 
             testCase.verifyEqual(UMITRigLedger.read(saveFolder).state, 'NoRig');

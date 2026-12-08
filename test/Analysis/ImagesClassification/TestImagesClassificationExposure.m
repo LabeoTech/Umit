@@ -124,7 +124,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
                 'cam2', {{}}, 'exposure', [2 5 8], 'general', [9 8 7]);
             raw = testCase.writeAcquisition(spec);
             testCase.verifyError(@() ImagesClassification(raw, testCase.newFolder(), ...
-                'ApplyRig', false, 'backupOpts', 'ERASE'), ...
+                'ApplyRig', false, 'ArchiveOldData', false), ...
                 'Umitoolbox:ImagesClassification:InconsistentRepeatedExposure');
         end
 
@@ -136,7 +136,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
             raw = testCase.writeAcquisition(spec);
             try
                 ImagesClassification(raw, testCase.newFolder(), ...
-                    'ApplyRig', false, 'backupOpts', 'ERASE');
+                    'ApplyRig', false, 'ArchiveOldData', false);
                 testCase.verifyFail('The import must be refused.');
             catch ME
                 testCase.verifyEqual(ME.identifier, ...
@@ -201,7 +201,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
                 'exposure', [2 NaN 1.5], 'general', [9 8 7]);
             raw = testCase.writeAcquisition(spec);
             testCase.verifyError(@() ImagesClassification(raw, testCase.newFolder(), ...
-                'ApplyRig', false, 'backupOpts', 'ERASE'), ...
+                'ApplyRig', false, 'ArchiveOldData', false), ...
                 'Umitoolbox:ImagesClassification:IncompleteSlotExposure');
         end
 
@@ -211,7 +211,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
                     'exposure', [2 4], 'general', [9 8 7], 'rawExposure', {{'', bad{1}}});
                 raw = testCase.writeAcquisition(spec);
                 testCase.verifyError(@() ImagesClassification(raw, testCase.newFolder(), ...
-                    'ApplyRig', false, 'backupOpts', 'ERASE'), ...
+                    'ApplyRig', false, 'ArchiveOldData', false), ...
                     'Umitoolbox:ImagesClassification:InvalidSlotExposure', bad{1});
             end
         end
@@ -235,7 +235,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
         function saveFolder = importSpec(testCase, spec)
             raw = testCase.writeAcquisition(spec);
             saveFolder = testCase.newFolder();
-            ImagesClassification(raw, saveFolder, 'ApplyRig', false, 'backupOpts', 'ERASE');
+            ImagesClassification(raw, saveFolder, 'ApplyRig', false, 'ArchiveOldData', false);
         end
 
         function verifyImport(testCase, spec, expected)

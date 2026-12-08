@@ -85,7 +85,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
                 'cycles', 3, 'extra', [0 0]);
             raw = testCase.writeAcquisition(spec);
             testCase.verifyError(@() ImagesClassification(raw, testCase.newFolder(), ...
-                'ApplyRig', false, 'backupOpts', 'ERASE'), ...
+                'ApplyRig', false, 'ArchiveOldData', false), ...
                 'Umitoolbox:ImagesClassification:NoImagedIllumination');
         end
 
@@ -172,7 +172,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
             %VERIFYIMPORT Import a synthetic acquisition and check every channel.
             raw = testCase.writeAcquisition(spec);
             saveFolder = testCase.newFolder();
-            ImagesClassification(raw, saveFolder, 'ApplyRig', false, 'backupOpts', 'ERASE');
+            ImagesClassification(raw, saveFolder, 'ApplyRig', false, 'ArchiveOldData', false);
 
             cams = {spec.cam1, spec.cam2};
             expectedNames = {};

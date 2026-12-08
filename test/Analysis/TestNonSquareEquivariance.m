@@ -171,7 +171,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestNonSquareEquivari
                 saveFolder = testCase.applyFixture( ...
                     matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
                 ImagesClassification(rawFolder, saveFolder, 'ApplyRig', false, ...
-                    'backupOpts', 'ERASE', 'BinningSpatial', binning);
+                    'ArchiveOldData', false, 'BinningSpatial', binning);
                 names = {'red.dat', 'yellow.dat', 'green.dat'};
                 for c = 1:3
                     frames = loadData(fullfile(saveFolder, names{c}));

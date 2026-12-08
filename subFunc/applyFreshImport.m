@@ -20,6 +20,8 @@ function report = applyFreshImport(SaveFolder, opts)
 %       3) Delete the files.
 %   Raw acquisition files, ledgers, earlier backup zips, subfolders and
 %   unknown files are never touched (planFreshImport).
+%   Progress is printed to the command window: when the archive starts and
+%   when it is finished (path, size, time), and when the files are deleted.
 %
 %   Name-Value options:
 %       Backup             - 'GENBACKUP' (default), 'ERASE', or a zip name.
@@ -61,6 +63,9 @@ if ~strcmpi(backup, 'ERASE') && ~isempty(plan.toDelete)
         suffix = suffix + 1;
         zipPath = fullfile(SaveFolder, sprintf('%s_%03d.zip', backup, suffix));
     end
+    fprintf('Archiving the previous data of "%s": %d file(s) -> "%s" ...\n', ...
+        SaveFolder, numel(plan.toDelete), zipPath);
+    archiveTimer = tic;
     try
         zip(zipPath, plan.toDelete, SaveFolder);
     catch ME
@@ -68,6 +73,12 @@ if ~strcmpi(backup, 'ERASE') && ~isempty(plan.toDelete)
             'The backup of "%s" failed; nothing was deleted. %s', SaveFolder, ME.message);
     end
     report.backupPath = zipPath;
+    zipInfo = dir(zipPath);
+    fprintf('Archive created: "%s" (%.1f MB, %.1f s).\n', zipPath, ...
+        zipInfo.bytes / 1e6, toc(archiveTimer));
+elseif ~isempty(plan.toDelete)
+    fprintf('Deleting the previous data of "%s" without an archive (%d file(s)) ...\n', ...
+        SaveFolder, numel(plan.toDelete));
 end
 
 origin = char(opts.Origin);
@@ -85,5 +96,9 @@ for iFile = 1:numel(plan.toDelete)
         delete(path);
     end
     report.deleted{end+1} = plan.toDelete{iFile};
+end
+if ~isempty(report.deleted)
+    fprintf('Previous data deleted: %d file(s) removed from "%s".\n', ...
+        numel(report.deleted), SaveFolder);
 end
 end

@@ -169,7 +169,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
             saveFolder = testCase.applyFixture( ...
                 matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             printed = evalc(['ImagesClassification(raw, saveFolder, ' ...
-                '''ApplyRig'', false, ''backupOpts'', ''ERASE'')']);
+                '''ApplyRig'', false, ''ArchiveOldData'', false)']);
         end
 
         function spec = describe(testCase, raw, name)

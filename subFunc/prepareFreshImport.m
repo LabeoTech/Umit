@@ -1,29 +1,25 @@
 function [report, plan] = prepareFreshImport(SaveFolder, opts)
-%PREPAREFRESHIMPORT Importer gate: decide the backup, then reset the SaveFolder.
+%PREPAREFRESHIMPORT Importer gate: reset the SaveFolder, archiving the old data or not.
 %
-%   [report, plan] = prepareFreshImport(SaveFolder, 'backupOpts', b, 'Origin', name)
+%   [report, plan] = prepareFreshImport(SaveFolder, 'ArchiveOldData', tf, 'Origin', name)
 %
 %   Called by the importers (ImagesClassification, importFromTif) before
 %   they write anything. Re-importing into a SaveFolder that already holds
 %   an import (planFreshImport.hasPreviousImport) is a FRESH IMPORT (brief
 %   section 1.6): every artefact derived from the previous data is deleted.
-%   BACKUPOPTS is the single decision (Bruno 2026-10-16):
-%       'GENBACKUP'  - zip the files to delete, then delete them (the
-%                      pipeline default);
-%       'ERASE'      - delete them without a zip;
-%       other name   - zip under that name, then delete;
-%       ''           - a direct call on a MATLAB desktop shows the
-%                      confirmation listing what will be deleted
-%                      (confirmFreshImport: zip / delete / cancel); Cancel
-%                      throws Umitoolbox:DataImport:freshImportCancelled. In
-%                      batch MATLAB '' means GENBACKUP.
+%   ARCHIVEOLDDATA is the single decision:
+%       true  (default) - zip the files to delete (bkp_<timestamp>.zip in
+%                         the SaveFolder), then delete them;
+%       false           - delete them without a zip.
+%   The importers never prompt: a GUI that wants the user's confirmation
+%   asks before calling them (confirmFreshImport, DataViewer).
 %   Pipelines are not refused (a deviation from brief 1.6, decided
-%   2026-10-16): the default GENBACKUP keeps the deleted files in a zip.
+%   2026-10-16): the default keeps the deleted files in a zip.
 %   A SaveFolder without a previous import passes through unchanged
-%   (REPORT is []), whatever BACKUPOPTS says.
+%   (REPORT is []), whatever ARCHIVEOLDDATA says.
 %
 %   Name-Value options:
-%       backupOpts         - '' | 'GENBACKUP' | 'ERASE' | zip name.
+%       ArchiveOldData     - Logical. Default true.
 %       Origin             - Importer name (ledger events).
 %       RecordLedgerEvents - See applyFreshImport. Default true.
 %
@@ -31,7 +27,7 @@ function [report, plan] = prepareFreshImport(SaveFolder, opts)
 
 arguments
     SaveFolder (1,1) string
-    opts.backupOpts (1,1) string = ""
+    opts.ArchiveOldData (1,1) logical = true
     opts.Origin (1,1) string
     opts.RecordLedgerEvents (1,1) logical = true
 end
@@ -42,18 +38,10 @@ if ~plan.hasPreviousImport
     return
 end
 
-backup = strtrim(char(opts.backupOpts));
-if isempty(backup)
-    if usejava('desktop') && ~batchStartupOptionUsed
-        backup = confirmFreshImport(plan);
-        if isempty(backup)
-            error('Umitoolbox:DataImport:freshImportCancelled', ...
-                'The fresh import into "%s" was cancelled; nothing was changed.', ...
-                plan.saveFolder);
-        end
-    else
-        backup = 'GENBACKUP';
-    end
+if opts.ArchiveOldData
+    backup = 'GENBACKUP';
+else
+    backup = 'ERASE';
 end
 
 report = applyFreshImport(SaveFolder, 'Backup', backup, 'Origin', opts.Origin, ...

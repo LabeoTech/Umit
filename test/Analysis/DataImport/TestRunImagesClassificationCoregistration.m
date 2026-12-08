@@ -99,7 +99,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             % Decision Q1: no active transform -> uncoregistered import, an
             % explicit "no rig" ledger and a clear warning.
             [classifiedFiles, rigResolution] = testCase.verifyWarning( ...
-                @() ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE'), ...
+                @() ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false), ...
                 'Umitoolbox:ImagesClassification:ImportedWithoutCoregistration');
             testCase.trackNewRigs(rigsBefore);
 
@@ -142,7 +142,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             mkdir(saveFolder);
 
             classifiedFiles = ImagesClassification( ...
-                testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE'); %#ok<NASGU>
+                testCase.RawFolder, saveFolder, 'ArchiveOldData', false); %#ok<NASGU>
 
             S = load(fullfile(saveFolder, 'DataParams.mat'));
             cc = S.DataParams.cameraCoregistration;
@@ -181,8 +181,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             saveFolder = fullfile(testCase.TempRoot, 'SaveSame');
             mkdir(saveFolder);
 
-            ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE');
-            ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE');
+            ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false);
+            ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false);
 
             ledger = UMITRigLedger.read(saveFolder);
             types = cellfun(@(e) e.type, ledger.events, 'UniformOutput', false);
@@ -196,11 +196,11 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             testCase.createCoregisteredRig({'LED_632nm', 'LED_521nm'}, [3 -2]);
             saveFolder = fullfile(testCase.TempRoot, 'SaveRebind');
             mkdir(saveFolder);
-            ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE');
+            ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false);
 
             rigB = testCase.createCoregisteredRig({'LED_593nm', 'LED_521nm'}, [1 1]);
             [~, rigResolution] = ImagesClassification(testCase.RawFolder, saveFolder, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             ledger = UMITRigLedger.read(saveFolder);
             expected = UMITRigLedger.bindingFromRig(rigB);
@@ -222,13 +222,13 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             rigA = testCase.createCoregisteredRig({'LED_632nm', 'LED_521nm'}, [3 -2]);
             saveFolder = fullfile(testCase.TempRoot, 'SaveFresh');
             mkdir(saveFolder);
-            ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE');
+            ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false);
             % Simulate an optics consumer (HemoCompute).
             UMITRigLedger.commit(saveFolder, 'optics', ...
                 UMITRigLedger.bindingFromRig(rigA).optics.hash, 'Origin', 'test');
 
             rigB = testCase.createCoregisteredRig({'LED_593nm', 'LED_521nm'}, [1 1]);
-            ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE');
+            ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false);
 
             ledger = UMITRigLedger.read(saveFolder);
             expected = UMITRigLedger.bindingFromRig(rigB);
@@ -248,12 +248,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             rigStore = testCase.createCoregisteredRig({'LED_632nm', 'LED_521nm'}, [3 -2]);
             saveFolder = fullfile(testCase.TempRoot, 'SaveDrop');
             mkdir(saveFolder);
-            ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE');
+            ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false);
             opticsHash = UMITRigLedger.read(saveFolder).binding.opticsHash;
 
             rigStore.clearActiveCameraCoregistration();
             [~, rigResolution] = testCase.verifyWarning( ...
-                @() ImagesClassification(testCase.RawFolder, saveFolder, 'backupOpts', 'ERASE'), ...
+                @() ImagesClassification(testCase.RawFolder, saveFolder, 'ArchiveOldData', false), ...
                 'Umitoolbox:ImagesClassification:ImportedWithoutCoregistration');
 
             ledger = UMITRigLedger.read(saveFolder);

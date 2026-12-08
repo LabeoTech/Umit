@@ -72,7 +72,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
             saveFolder = testCase.newFolder(); %#ok<NASGU> used in evalc
             % evalc captures the warning text printed to the console.
             printed = evalc(['ImagesClassification(raw, saveFolder, ' ...
-                '''ApplyRig'', false, ''backupOpts'', ''ERASE'')']);
+                '''ApplyRig'', false, ''ArchiveOldData'', false)']);
             testCase.verifyEqual(numel(strfind(printed, 'Repeated illumination channel')), 2, ...
                 'One warning per uneven channel.');
             testCase.verifySubstring(printed, '"red"');
@@ -86,7 +86,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
             raw = testCase.writeAcquisition(slots, {});
             saveFolder = testCase.newFolder();
             testCase.verifyWarning(@() ImagesClassification(raw, saveFolder, ...
-                'ApplyRig', false, 'backupOpts', 'ERASE'), testCase.WarningId);
+                'ApplyRig', false, 'ArchiveOldData', false), testCase.WarningId);
 
             red = readDatHeader(fullfile(saveFolder, 'red.dat'));
             green = readDatHeader(fullfile(saveFolder, 'green.dat'));
@@ -122,7 +122,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestImagesClassificat
             %IMPORTQUIETLY Import into a fresh folder, silencing the console.
             saveFolder = testCase.newFolder(); %#ok<NASGU> used in evalc
             evalc(['ImagesClassification(raw, saveFolder, ' ...
-                '''ApplyRig'', false, ''backupOpts'', ''ERASE'')']);
+                '''ApplyRig'', false, ''ArchiveOldData'', false)']);
         end
 
         function raw = writeAcquisition(testCase, cam1, cam2)

@@ -69,12 +69,14 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             testCase.verifyFalse(any(parameterNames == "ApplyCoregistration"), ...
                 'Coregistration is resolved automatically from the Rig backend.');
 
-            % A pipeline-driven run cannot answer an interactive prompt, so it
-            % takes this default. It must not be the destructive 'ERASE', which
-            % deletes managed files from SaveFolder with no backup (P1-6).
-            backupParam = info.parameters(strcmp({info.parameters.name}, 'backupOpts'));
-            testCase.verifyEqual(backupParam.default, 'GENBACKUP');
-            testCase.verifyEqual(sort(backupParam.allowed), sort({'ERASE','GENBACKUP'}));
+            % The pipeline default must archive the old data: deleting the
+            % managed files from SaveFolder with no backup is opt-in (P1-6).
+            archiveParam = info.parameters(strcmp({info.parameters.name}, 'ArchiveOldData'));
+            testCase.verifyNumElements(archiveParam, 1);
+            testCase.verifyTrue(islogical(archiveParam.default));
+            testCase.verifyTrue(archiveParam.default);
+            testCase.verifyEqual(sort(archiveParam.allowed), [false true]);
+            testCase.verifyFalse(any(strcmp({info.parameters.name}, 'backupOpts')));
         end
 
         function testReturnsRelativeFileManifest(testCase)
@@ -85,7 +87,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
                 testCase.TempSaveFolder, ...
                 'BinningSpatial', 1, ...
                 'BinningTemp', 1, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             testCase.verifyTrue(iscell(outFile));
             testCase.verifyTrue(isfile(fullfile(testCase.TempSaveFolder, 'AcqInfos.mat')));
@@ -111,7 +113,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
                 testCase.TempSaveFolder, ...
                 'BinningSpatial', 1, ...
                 'BinningTemp', 1, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             testCase.verifyNotEmpty(outFile);
         end
@@ -124,13 +126,13 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
 
             testCase.verifyTrue(isfile(dummyFile));
             % Project redesign Phase 4: leftovers make the folder a previous
-            % import; backupOpts ERASE deletes them without a zip.
+            % import; ArchiveOldData false deletes them without a zip.
             outFile = ImagesClassification( ...
                 testCase.FixtureFolder, ...
                 testCase.TempSaveFolder, ...
                 'BinningSpatial', 1, ...
                 'BinningTemp', 1, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             testCase.verifyFalse(isfile(dummyFile));
             testCase.verifyNotEmpty(outFile);
@@ -149,7 +151,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
                 testCase.TempSaveFolder, ...
                 'BinningSpatial', 1, ...
                 'BinningTemp', 1, ...
-                'backupOpts', 'GENBACKUP');
+                'ArchiveOldData', true);
 
             zipList = dir(fullfile(testCase.TempSaveFolder, 'bkp_*.zip'));
             testCase.verifyNotEmpty(zipList);
@@ -165,7 +167,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
                 testCase.TempSaveFolder, ...
                 'BinningSpatial', 1, ...
                 'BinningTemp', 1, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             acqPath = fullfile(testCase.TempSaveFolder, 'AcqInfos.mat');
             testCase.verifyTrue(isfile(acqPath));
@@ -197,7 +199,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
                 testCase.TempSaveFolder, ...
                 'BinningSpatial', 1, ...
                 'BinningTemp', 1, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
 
             for iFile = 1:numel(outFile)
                 testCase.verifyTrue(isfile(fullfile(testCase.TempSaveFolder, outFile{iFile})));
@@ -239,7 +241,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             [outFile, rigResolution] = ImagesClassification( ...
                 testCase.FixtureFolder, ...
                 testCase.TempSaveFolder, ...
-                'backupOpts', 'ERASE', ...
+                'ArchiveOldData', false, ...
                 'ApplyRig', false);
 
             testCase.verifyEmpty(rigResolution);
@@ -261,7 +263,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
 
             rigsBefore = UMITRigStore.listRigs();
             ImagesClassification(testCase.FixtureFolder, testCase.TempSaveFolder, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
             rigsAfter = UMITRigStore.listRigs();
 
             testCase.verifyEqual(rigsAfter(:, {'RigUUID', 'Status', 'IsDefault'}), ...
@@ -279,7 +281,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
                 binding.optics.hash, 'Origin', 'test');
 
             [~, rigResolution] = ImagesClassification(testCase.FixtureFolder, ...
-                testCase.TempSaveFolder, 'backupOpts', 'ERASE');
+                testCase.TempSaveFolder, 'ArchiveOldData', false);
 
             ledger = UMITRigLedger.read(testCase.TempSaveFolder);
             types = cellfun(@(e) e.type, ledger.events, 'UniformOutput', false);
@@ -296,7 +298,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             % artefact, resets the rig commitments, logs freshImport in both
             % ledgers, and allows a new alignment.
             folder = testCase.TempSaveFolder;
-            ImagesClassification(testCase.FixtureFolder, folder, 'backupOpts', 'ERASE');
+            ImagesClassification(testCase.FixtureFolder, folder, 'ArchiveOldData', false);
 
             % Derived state of the previous data: an applied alignment, ROIs,
             % events, QC figures, history.
@@ -332,7 +334,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
                 'subjectUUID', u(), 'sessionUUID', u(), 'folderRole', 'processedDataFolder'), ...
                 struct('note', 'test'), 'Origin', 'test');
 
-            ImagesClassification(testCase.FixtureFolder, folder, 'backupOpts', 'GENBACKUP');
+            ImagesClassification(testCase.FixtureFolder, folder, 'ArchiveOldData', true);
 
             for name = artefacts
                 testCase.verifyFalse(isfile(fullfile(folder, name{1})), name{1});
@@ -352,9 +354,9 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
 
         function testRepeatedSingleCameraImportRecordsFreshImport(testCase)
             ImagesClassification(testCase.FixtureFolder, testCase.TempSaveFolder, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
             ImagesClassification(testCase.FixtureFolder, testCase.TempSaveFolder, ...
-                'backupOpts', 'ERASE');
+                'ArchiveOldData', false);
             testCase.verifyFalse(UMITProjectLedger.exists(testCase.TempSaveFolder), ...
                 'an unbound folder gets no project ledger');
 
@@ -370,7 +372,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             fclose(fid);
 
             testCase.verifyError(@() ImagesClassification(testCase.FixtureFolder, ...
-                testCase.TempSaveFolder, 'backupOpts', 'ERASE'), ...
+                testCase.TempSaveFolder, 'ArchiveOldData', false), ...
                 'Umitoolbox:RigLedger:invalidLedger');
             testCase.verifyEmpty(dir(fullfile(testCase.TempSaveFolder, '*.dat')));
             testCase.verifyFalse(isfile(fullfile(testCase.TempSaveFolder, 'AcqInfos.mat')));
@@ -392,7 +394,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunImagesClassifi
             fclose(fid);
 
             testCase.verifyWarning(@() ImagesClassification(rawFolder, ...
-                testCase.TempSaveFolder, 'backupOpts', 'ERASE', 'ApplyRig', false), ...
+                testCase.TempSaveFolder, 'ArchiveOldData', false, 'ApplyRig', false), ...
                 'Umitoolbox:ImagesClassification:CameraModelMissing');
 
             S = load(fullfile(testCase.TempSaveFolder, 'AcqInfos.mat'), 'AcqInfoStream');

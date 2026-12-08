@@ -245,6 +245,32 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerPa
             testCase.verifyEqual(iParameterValues(node).Gain, 1);
             testCase.verifyFalse(node.runtime.b_paramsSet);
         end
+
+        function setParameterValueStoresAValidatedValueWithoutADialog(testCase)
+            [pm, tag] = testCase.newPipeline();
+
+            pm.setParameterValue(tag, 'Normalize', true);
+
+            node = pm.nodes(strcmpi({pm.nodes.name}, tag));
+            values = iParameterValues(node);
+            testCase.verifyTrue(values.Normalize);
+            testCase.verifyEqual(values.Gain, 1, 'other parameters keep their values');
+            testCase.verifyTrue(node.runtime.b_paramsSet);
+        end
+
+        function setParameterValueRejectsBadInput(testCase)
+            [pm, tag] = testCase.newPipeline();
+
+            testCase.verifyError(@() pm.setParameterValue('nope', 'Normalize', true), ...
+                'PipelineManager:setParameterValue:StepNotFound');
+            testCase.verifyError(@() pm.setParameterValue(tag, 'nope', true), ...
+                'PipelineManager:setParameterValue:ParameterNotFound');
+            testCase.verifyError(@() pm.setParameterValue(tag, 'Gain', 99), ...
+                'PipelineManager:setParameters:InvalidParameters');
+            node = pm.nodes(strcmpi({pm.nodes.name}, tag));
+            testCase.verifyEqual(iParameterValues(node).Gain, 1, ...
+                'a rejected value leaves the step unchanged');
+        end
     end
 
     methods

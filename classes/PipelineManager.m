@@ -412,6 +412,49 @@ classdef PipelineManager < handle
             fprintf('Parameters updated for step: %s\n', node.name);
         end
 
+        function setParameterValue(obj, stepName, parameterName, value)
+            %SETPARAMETERVALUE Set one parameter of a step without a dialog.
+            %
+            %   obj.setParameterValue(stepName, parameterName, value)
+            %
+            %   The value is validated like a dialog edit and the step is
+            %   marked as having its parameters set. Used by callers that
+            %   change a decision after the parameter dialog (for example
+            %   DataViewer's "Archive + Continue" on a fresh import).
+            %
+            %   Errors:
+            %       PipelineManager:setParameterValue:StepNotFound
+            %       PipelineManager:setParameterValue:ParameterNotFound
+            %       PipelineManager:setParameters:InvalidParameters
+
+            idx = find(strcmpi(char(string(stepName)), {obj.nodes.name}), 1);
+            if isempty(idx)
+                error('PipelineManager:setParameterValue:StepNotFound', ...
+                    'Step "%s" not found.', char(string(stepName)));
+            end
+
+            node = obj.nodes(idx);
+            params = [];
+            if isfield(node.info, 'parameters') && ~isempty(node.info.parameters)
+                params = node.info.parameters;
+            end
+            k = [];
+            if ~isempty(params)
+                k = find(strcmp({params.name}, char(string(parameterName))), 1);
+            end
+            if isempty(k)
+                error('PipelineManager:setParameterValue:ParameterNotFound', ...
+                    'Step "%s" has no parameter "%s".', node.name, char(string(parameterName)));
+            end
+
+            values = cell(1, numel(params));
+            for i = 1:numel(params)
+                values{i} = params(i).value;
+            end
+            values{k} = value;
+            obj.commitParameterValues(idx, values);
+        end
+
         function stepTag = addStep(obj, funcName, varargin)
             %ADDSTEP Add a processing step to the workflow.
             %

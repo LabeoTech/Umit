@@ -121,12 +121,10 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFreshImport < mat
             testCase.verifyEqual(info.state, 'Bound', 'the binding is unchanged');
         end
 
-        function testBatchDefaultZipsBeforeDeleting(testCase)
-            % Pipelines are not refused (decision 2026-10-16): in batch
-            % MATLAB an empty backupOpts means GENBACKUP, so the deleted
-            % files are kept in a zip. (On a desktop '' opens the dialog.)
-            testCase.assumeTrue(batchStartupOptionUsed || ~usejava('desktop'), ...
-                'Only meaningful in batch MATLAB.');
+        function testDefaultArchivesBeforeDeleting(testCase)
+            % Pipelines are not refused (decision 2026-10-16): the default
+            % ArchiveOldData = true keeps the deleted files in a zip. The
+            % gate never prompts, on a desktop or in batch.
             testCase.populateImportedFolder();
 
             report = prepareFreshImport(testCase.Folder, 'Origin', 'test');
@@ -136,20 +134,76 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFreshImport < mat
             testCase.verifyTrue(isfile(report.backupPath));
         end
 
-        function testBackupOptsIsTheOnlyPipelineDecision(testCase)
+        function testArchiveAnnouncesItsStartAndEndInTheCommandWindow(testCase)
+            testCase.populateImportedFolder();
+
+            output = evalc(['report = applyFreshImport(testCase.Folder, ' ...
+                '''Backup'', ''GENBACKUP'', ''Origin'', ''test'');']);
+
+            startAt = strfind(output, 'Archiving the previous data');
+            endAt = strfind(output, 'Archive created');
+            testCase.verifyNotEmpty(startAt, 'the start of the archive is announced');
+            testCase.verifyNotEmpty(endAt, 'the end of the archive is announced');
+            testCase.verifyLessThan(startAt(1), endAt(1));
+            testCase.verifySubstring(output, report.backupPath);
+            testCase.verifySubstring(output, 'Previous data deleted');
+        end
+
+        function testEraseAnnouncesTheDeletionWithoutAnArchive(testCase)
+            testCase.populateImportedFolder();
+
+            output = evalc(['applyFreshImport(testCase.Folder, ' ...
+                '''Backup'', ''ERASE'', ''Origin'', ''test'');']);
+
+            testCase.verifySubstring(output, 'without an archive');
+            testCase.verifyEmpty(strfind(output, 'Archive created'));
+        end
+
+        function testArchiveOldDataFalseDeletesWithoutZip(testCase)
+            testCase.populateImportedFolder();
+            zipsBefore = numel(dir(fullfile(testCase.Folder, '*.zip')));
+
+            report = prepareFreshImport(testCase.Folder, 'ArchiveOldData', false, ...
+                'Origin', 'test');
+
+            testCase.verifyEmpty(report.backupPath);
+            testCase.verifyEqual(numel(dir(fullfile(testCase.Folder, '*.zip'))), zipsBefore);
+        end
+
+        function testArchiveOldDataIsTheOnlyPipelineDecision(testCase)
             % One parameter decides a fresh import (Bruno 2026-10-16): the
-            % importers declare backupOpts (GENBACKUP default, or ERASE) and
-            % no separate AllowFreshImport.
+            % importers declare the logical ArchiveOldData (default true)
+            % and no separate AllowFreshImport or backupOpts.
             for importer = {'ImagesClassification', 'importFromTif'}
                 info = feval(importer{1}, 'pipelineInfo');
                 names = {info.parameters.name};
                 testCase.verifyFalse(ismember('AllowFreshImport', names), importer{1});
-                backup = info.parameters(strcmp(names, 'backupOpts'));
-                testCase.verifyNumElements(backup, 1, importer{1});
-                testCase.verifyEqual(backup.default, 'GENBACKUP', importer{1});
-                testCase.verifyEqual(sort(cellstr(backup.allowed)), ...
-                    sort({'GENBACKUP', 'ERASE'}), importer{1});
+                testCase.verifyFalse(ismember('backupOpts', names), importer{1});
+                archive = info.parameters(strcmp(names, 'ArchiveOldData'));
+                testCase.verifyNumElements(archive, 1, importer{1});
+                testCase.verifyTrue(islogical(archive.default) && archive.default, importer{1});
+                testCase.verifyEqual(sort(archive.allowed), [false true], importer{1});
             end
+        end
+
+        function testConfirmationTextFollowsArchiveOldData(testCase)
+            testCase.populateImportedFolder();
+            testCase.writeFile('userNotes.txt');
+            plan = planFreshImport(testCase.Folder);
+
+            kept = formatFreshImportPlan(plan, true);
+            testCase.verifySubstring(kept.message, 'already contains imported data');
+            testCase.verifySubstring(kept.message, 'archived');
+            testCase.verifyEqual(sum(startsWith(kept.details, '  ') ...
+                & ismember(strtrim(kept.details), plan.toDelete)), numel(plan.toDelete), ...
+                'every file to delete is listed');
+            testCase.verifyTrue(any(contains(kept.details, 'userNotes.txt')), ...
+                'unknown files are listed as not deleted');
+
+            erased = formatFreshImportPlan(plan, false);
+            testCase.verifySubstring(erased.message, 'permanently deletes');
+            testCase.verifySubstring(erased.message, 'Archive + Continue');
+            testCase.verifyEqual(erased.details, kept.details);
         end
 
         function testHistoryOutputsAreDeletedButOtherMatFilesAreKept(testCase)

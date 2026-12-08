@@ -26,9 +26,9 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %         ledgers and unknown files are kept), and freshImport events are
 %         recorded in the rig ledger (ALL rig commitments reset, binding
 %         kept) and, when the folder is bound to a project, in the project
-%         ledger. backupOpts is the only decision: GENBACKUP (default in
-%         pipelines) zips the deleted files first, ERASE does not; a direct
-%         call with backupOpts = '' asks on a desktop. A dual-camera
+%         ledger. ArchiveOldData is the only decision: true (default) zips
+%         the deleted files first, false does not. The function never
+%         prompts (DataViewer asks for confirmation before calling it). A dual-camera
 %         re-import then rebinds to the Active Rig, whatever rig the folder
 %         used before.
 %
@@ -93,19 +93,13 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %       BinningTemp    - Temporal binning factor.
 %                        Default: 1
 %
-%       backupOpts     - What to do when the SaveFolder already holds an
-%                        import (a fresh import); ignored for an empty
-%                        SaveFolder. Values:
-%                            'GENBACKUP'  zip the files to delete, then
-%                                         delete them and import
-%                            'ERASE'      delete them without a zip, import
-%                            <char>       zip under that base name, then
-%                                         delete and import
-%                            ''           direct call: confirmation dialog
-%                                         listing the deletions (zip, delete
-%                                         or cancel); GENBACKUP in batch
-%                        Default: '' for a direct call; 'GENBACKUP' when the
-%                        function is driven by PipelineManager.
+%       ArchiveOldData - Archive the old data when the SaveFolder already
+%                        holds an import (a fresh import); ignored for an
+%                        empty SaveFolder. true zips the files to delete
+%                        (bkp_<timestamp>.zip in the SaveFolder) before
+%                        deleting them and importing; false deletes them
+%                        without a zip.
+%                        Default: true
 %
 %       b_SubROI       - Interactive sub-region selection before sorting
 %                        (pre-defined ROI file or drawn rectangle). Not
@@ -159,7 +153,7 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %
 %       classifiedFiles = ImagesClassification( ...
 %           rawFolder, saveFolder, ...
-%           'backupOpts', 'GENBACKUP');
+%           'ArchiveOldData', true);
 
 default_Output = {'fluo_475.dat', 'fluo_567.dat', 'fluo.dat', ...
     'red.dat', 'green.dat', 'yellow.dat', 'speckle.dat', 'AcqInfos.mat'};
@@ -180,8 +174,8 @@ addParameter(p, 'BinningSpatial', 1, ...
     @(x) isnumeric(x) && isscalar(x) && isfinite(x) && any(x == allowedBinning));
 addParameter(p, 'BinningTemp', 1, ...
     @(x) isnumeric(x) && isscalar(x) && isfinite(x) && any(x == allowedBinning));
-addParameter(p, 'backupOpts', '', ...
-    @(x) ischar(x) || (isstring(x) && isscalar(x)));
+addParameter(p, 'ArchiveOldData', true, ...
+    @(x) isscalar(x) && (islogical(x) || ismember(x, [0 1])));
 addParameter(p, 'b_SubROI', false, ...
     @(x) isscalar(x) && (islogical(x) || ismember(x, [0 1])));
 addParameter(p, 'ApplyRig', true, ...
@@ -192,12 +186,12 @@ RawFolder = char(string(p.Results.RawFolder));
 SaveFolder = char(string(p.Results.SaveFolder));
 BinningSpatial = p.Results.BinningSpatial;
 BinningTemp = p.Results.BinningTemp;
-backupOpts = char(string(p.Results.backupOpts));
+archiveOldData = logical(p.Results.ArchiveOldData);
 b_SubROI = logical(p.Results.b_SubROI);
 
 if ~p.Results.ApplyRig
     % Calibration data into temporary folders: no ledger reads or writes.
-    prepareFreshImport(SaveFolder, 'backupOpts', backupOpts, ...
+    prepareFreshImport(SaveFolder, 'ArchiveOldData', archiveOldData, ...
         'Origin', 'ImagesClassification', 'RecordLedgerEvents', false);
     classifiedFiles = iClassifyRawBinaries(RawFolder, SaveFolder, ...
         BinningSpatial, BinningTemp, b_SubROI);
@@ -224,7 +218,7 @@ end
 % A re-import is a fresh import (confirmed or refused here, before any file
 % is touched): derived artefacts are deleted and freshImport events reset
 % every rig commitment and are logged in the project ledger when bound.
-prepareFreshImport(SaveFolder, 'backupOpts', backupOpts, 'Origin', ledgerOrigin);
+prepareFreshImport(SaveFolder, 'ArchiveOldData', archiveOldData, 'Origin', ledgerOrigin);
 
 classifiedFiles = iClassifyRawBinaries(RawFolder, SaveFolder, ...
     BinningSpatial, BinningTemp, b_SubROI);
@@ -319,14 +313,14 @@ classifiedFiles = unique(classifiedFiles, 'stable');
             'Temporal binning factor.', ...
             'kind', 'parameter', 'default', 1, 'allowed', allowedBinning, 'callType', 'namevalue');
 
-        info = PipelineManager.addInput(info, 'backupOpts', 'parameter', ...
-            ['When the SaveFolder already holds an import (a fresh import deletes every ' ...
-             'artefact derived from the previous data and resets the rig commitments): ' ...
-             '''GENBACKUP'' (default) zips the files it deletes, then re-imports; ' ...
-             '''ERASE'' deletes them without a zip, then re-imports. Ignored for an ' ...
+        info = PipelineManager.addInput(info, 'ArchiveOldData', 'parameter', ...
+            ['When the SaveFolder already holds an import, a fresh import deletes every ' ...
+             'artefact derived from the previous data and resets the rig commitments. ' ...
+             'If true, the files it deletes are zipped first (bkp_<timestamp>.zip in the ' ...
+             'SaveFolder); if false, they are deleted without a zip. Ignored for an ' ...
              'empty SaveFolder.'], ...
-            'kind', 'parameter', 'default', 'GENBACKUP', 'allowed', {'GENBACKUP','ERASE'}, ...
-            'callType', 'namevalue');
+            'kind', 'parameter', 'default', true, 'allowed', [true false], ...
+            'callType', 'namevalue', 'dataType', 'logical');
 
         info = PipelineManager.addOutput(info, 'classifiedFiles', 'ImageTimeSeries', 'file', ...
             'Generated file manifest saved in SaveFolder.', ...

@@ -23,7 +23,7 @@ end
 assert(isfolder(RawFolder));
 assert(isfolder(SaveFolder));
 
-prepareFreshImport(SaveFolder, 'backupOpts', 'GENBACKUP', ...
+prepareFreshImport(SaveFolder, 'ArchiveOldData', true, ...
     'Origin', 'pmFreshImportInitializer', 'RecordLedgerEvents', false);
 
 writeTestDat(fullfile(SaveFolder, 'imported.dat'), single(1), 1, 1);

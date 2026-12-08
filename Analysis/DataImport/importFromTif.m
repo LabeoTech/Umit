@@ -28,13 +28,12 @@ function [outFile, rigResolution] = importFromTif(RawFolder, SaveFolder, varargi
 %                    characteristics differently from averaging BinningTemp
 %                    consecutive frames.
 %                    Allowed values: 1:8
-%   backupOpts     - What to do when the SaveFolder already holds an
-%                    import (a fresh import): 'GENBACKUP' (zip, then delete
-%                    and import), 'ERASE' (delete without a zip, then
-%                    import), a zip name, or '' (direct call: confirmation
-%                    dialog listing the deletions; GENBACKUP in batch).
-%                    Ignored for an empty SaveFolder.
-%                    Default: '' (PipelineManager: 'GENBACKUP').
+%   ArchiveOldData - Archive the old data when the SaveFolder already holds
+%                    an import (a fresh import): true zips the files to
+%                    delete (bkp_<timestamp>.zip in the SaveFolder) before
+%                    deleting them and importing; false deletes them
+%                    without a zip. Ignored for an empty SaveFolder.
+%                    Default: true
 %
 % Outputs:
 %   outFile       - Cell array containing the names of the saved .dat files.
@@ -63,9 +62,9 @@ function [outFile, rigResolution] = importFromTif(RawFolder, SaveFolder, varargi
 %     also when adding channels): every artefact derived from the previous
 %     data is deleted (planFreshImport), freshImport events are logged in the
 %     rig ledger and, when bound, the project ledger, and the import starts
-%     from an empty folder state. backupOpts is the only decision
-%     (GENBACKUP zips the deleted files first, ERASE does not; a direct call
-%     with backupOpts = '' asks on a desktop).
+%     from an empty folder state. ArchiveOldData is the only decision
+%     (true zips the deleted files first, false does not); the function
+%     never prompts.
 
 % -------------------------------------------------------------------------
 % Shared declarations
@@ -94,14 +93,15 @@ addParameter(p, 'BinningSpatial', 1, ...
     @(x) isnumeric(x) && isscalar(x) && isfinite(x) && any(x == allowedBinningSpatial));
 addParameter(p, 'BinningTemp', 1, ...
     @(x) isnumeric(x) && isscalar(x) && isfinite(x) && any(x == allowedBinningTemp));
-addParameter(p, 'backupOpts', '', @(x) ischar(x) || (isstring(x) && isscalar(x)));
+addParameter(p, 'ArchiveOldData', true, ...
+    @(x) isscalar(x) && (islogical(x) || ismember(x, [0 1])));
 parse(p, RawFolder, SaveFolder, varargin{:});
 
 RawFolder = p.Results.RawFolder;
 SaveFolder = p.Results.SaveFolder;
 BinningSpatial = p.Results.BinningSpatial;
 BinningTemp = p.Results.BinningTemp;
-backupOpts = char(string(p.Results.backupOpts));
+archiveOldData = logical(p.Results.ArchiveOldData);
 
 clear p
 
@@ -132,7 +132,7 @@ assert(iscell(tif_metadata.Tiffiles) && ~isempty(tif_metadata.Tiffiles), ...
 % of the new import is written.
 % -------------------------------------------------------------------------
 UMITRigLedger.read(SaveFolder);
-prepareFreshImport(SaveFolder, 'backupOpts', backupOpts, 'Origin', 'importFromTif');
+prepareFreshImport(SaveFolder, 'ArchiveOldData', archiveOldData, 'Origin', 'importFromTif');
 
 % -------------------------------------------------------------------------
 % Prepare folder-level AcqInfoStream
@@ -422,17 +422,18 @@ function info = localGetPipelineInfo()
 
     info = PipelineManager.addInput( ...
         info, ...
-        'backupOpts', ...
+        'ArchiveOldData', ...
         'parameter', ...
-        ['When the SaveFolder already holds an import (a fresh import deletes every ' ...
-         'artefact derived from the previous data and resets the rig commitments): ' ...
-         '''GENBACKUP'' (default) zips the files it deletes, then re-imports; ' ...
-         '''ERASE'' deletes them without a zip, then re-imports. Ignored for an ' ...
+        ['When the SaveFolder already holds an import, a fresh import deletes every ' ...
+         'artefact derived from the previous data and resets the rig commitments. ' ...
+         'If true, the files it deletes are zipped first (bkp_<timestamp>.zip in the ' ...
+         'SaveFolder); if false, they are deleted without a zip. Ignored for an ' ...
          'empty SaveFolder.'], ...
         'kind', 'parameter', ...
-        'default', 'GENBACKUP', ...
-        'allowed', {'GENBACKUP', 'ERASE'}, ...
-        'callType', 'namevalue');
+        'default', true, ...
+        'allowed', [true false], ...
+        'callType', 'namevalue', ...
+        'dataType', 'logical');
 
     info = PipelineManager.addOutput( ...
         info, ...
