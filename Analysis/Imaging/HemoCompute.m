@@ -5,6 +5,7 @@ function varargout = HemoCompute(SaveFolder, data, varargin)
 %   [HbOFile, HbRFile] = HemoCompute(SaveFolder, data)
 %   outFiles = HemoCompute(SaveFolder, data, 'FilterSet', 'none', ...)
 %   HemoCompute('preflight', SaveFolder, parameters)
+%   HemoCompute('preflight', SaveFolder, parameters, context)
 %
 %   This function approximates concentration changes of oxygenated (HbO)
 %   and deoxygenated (HbR) hemoglobin from two or three intrinsic imaging
@@ -98,9 +99,11 @@ end
 
 if nargin >= 1 && (ischar(SaveFolder) || (isstring(SaveFolder) && isscalar(SaveFolder))) && ...
         strcmpi(strtrim(char(string(SaveFolder))), 'preflight')
-    if nargin ~= 3 || numel(varargin) ~= 1
+    % The optional 4th argument is the PipelineManager preflight context;
+    % this function does not use it.
+    if (nargin ~= 3 && nargin ~= 4) || numel(varargin) ~= nargin - 2
         error('Umitoolbox:HemoCompute:InvalidPreflightCall', ...
-            'Use HemoCompute(''preflight'', SaveFolder, parameters).');
+            'Use HemoCompute(''preflight'', SaveFolder, parameters[, context]).');
     end
     localPreflight(data, varargin{1});
     if nargout > 0

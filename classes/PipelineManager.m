@@ -2280,9 +2280,35 @@ classdef PipelineManager < handle
             %
             %   A pipelineInfo may set supportsPreflight=true. PipelineManager
             %   then calls the analysis function itself as
-            %   fcn('preflight', saveFolder, parameters). Preflights run for
-            %   every configured SaveFolder before any node executes and
-            %   report through the existing pipeline diagnostic surface.
+            %
+            %       outcome = fcn('preflight', saveFolder, parameters, context)
+            %
+            %   Preflights run for every configured SaveFolder before any node
+            %   executes and report through the existing pipeline diagnostic
+            %   surface.
+            %
+            %   context (scalar struct, always passed):
+            %       RawFolder     - the RawFolder paired with saveFolder
+            %                       ('Missing' when there is none)
+            %       NodeID        - id of the step
+            %       StepName      - name (tag) of the step
+            %       ExpectedFiles - struct array (file, consumer, kind) of the
+            %                       files the rest of the pipeline expects from
+            %                       this step: the selectedFile of its outgoing
+            %                       connections ('connection') and, for an
+            %                       acquisition initializer, the .dat file
+            %                       sources of the pipeline ('fileSource').
+            %
+            %   A preflight reports a blocking problem for the folder by
+            %   throwing an error. It may also return one struct output with a
+            %   'warnings' field (cellstr) for non-blocking findings; these are
+            %   added to report.warnings, and with a 'producedFiles' field
+            %   (cellstr) naming the files it will produce for that folder, which
+            %   getStepOutputFileAvailability uses to offer only those files when
+            %   a step is added. A function without outputs is called without
+            %   requesting one. The flag supportsPreflight is read from
+            %   the function's current pipelineInfo, so pipelines saved before a
+            %   function declared it are covered too.
             %   report.folderErrors (fields saveFolder, message) lists the
             %   errors raised by an analysis function's own preflight for
             %   one folder (e.g. a rig-ledger guard); executePipeline skips
@@ -2352,8 +2378,7 @@ classdef PipelineManager < handle
                 node = obj.nodes(iNode);
                 if ~isfield(node, 'kind') || ~strcmpi(node.kind, 'stream') || ...
                         ~isfield(node, 'info') || ...
-                        ~isfield(node.info, 'supportsPreflight') || ...
-                        ~isequal(node.info.supportsPreflight, true)
+                        ~obj.nodeSupportsPreflight(node)
                     continue
                 end
                 analysisFcn = obj.getCallableFuncName(node);
@@ -2363,16 +2388,22 @@ classdef PipelineManager < handle
                         node.name, analysisFcn);
                     continue
                 end
-                parameters = node.info.parameters;
-                for iParameter = 1:numel(parameters)
-                    if ~isfield(parameters, 'value') || isempty(parameters(iParameter).value)
-                        parameters(iParameter).value = parameters(iParameter).default;
-                    end
-                end
+                parameters = obj.preflightParameters(node);
+                expectedFiles = obj.preflightExpectedFiles(node);
+
                 for iFolder = 1:numel(obj.SaveFolderList)
                     try
-                        feval(analysisFcn, 'preflight', ...
-                            obj.SaveFolderList{iFolder}, parameters);
+                        outcome = obj.callNodePreflight(node, analysisFcn, ...
+                            parameters, iFolder, expectedFiles);
+                        if isstruct(outcome) && isscalar(outcome) && isfield(outcome, 'warnings')
+                            outcomeWarnings = cellstr(string(outcome.warnings));
+                            for iWarning = 1:numel(outcomeWarnings)
+                                report.warnings{end+1} = sprintf( ... %#ok<AGROW>
+                                    'Node "%s" preflight warning for "%s": %s', ...
+                                    node.name, obj.SaveFolderList{iFolder}, ...
+                                    outcomeWarnings{iWarning});
+                            end
+                        end
                     catch ME
                         report.errors{end+1} = sprintf( ... %#ok<AGROW>
                             'Node "%s" preflight failed for "%s": %s', ...
@@ -2388,6 +2419,72 @@ classdef PipelineManager < handle
                 error('PipelineManager:validateNodePreflight:Failed', ...
                     '%s', strjoin(report.errors, newline));
             end
+        end
+
+        function availability = getStepOutputFileAvailability(obj, nodeID)
+            %GETSTEPOUTPUTFILEAVAILABILITY Files a step will produce in the configured folders.
+            %
+            %   availability = getStepOutputFileAvailability(obj, nodeID)
+            %
+            %   Used when a step is added, to offer only the files an upstream step
+            %   will actually produce. The step's function answers through its
+            %   'preflight' call: the optional outcome.producedFiles (cellstr) lists
+            %   the files it will produce for one folder (see
+            %   validateNodePreflight). The call is made without expected files, so
+            %   it cannot fail for a missing channel.
+            %
+            %   availability fields:
+            %       known           - true when at least one folder gave an answer;
+            %                         false for a function without the declaration,
+            %                         a RawFolder that is Missing, or an unreadable
+            %                         raw acquisition (nothing should be filtered).
+            %       files           - cellstr, the union over the answering folders.
+            %       nFoldersByFile  - number of answering folders producing each file.
+            %       nFolders        - number of answering folders.
+
+            availability = struct('known', false, 'files', {{}}, ...
+                'nFoldersByFile', zeros(1, 0), 'nFolders', 0);
+
+            nodeIdx = find([obj.nodes.id] == nodeID, 1);
+            if isempty(nodeIdx)
+                return
+            end
+            node = obj.nodes(nodeIdx);
+            if ~isfield(node, 'kind') || ~strcmpi(node.kind, 'stream') || ...
+                    ~isfield(node, 'info') || ~obj.nodeSupportsPreflight(node)
+                return
+            end
+            analysisFcn = obj.getCallableFuncName(node);
+            if exist(analysisFcn, 'file') ~= 2
+                return
+            end
+
+            parameters = obj.preflightParameters(node);
+            noExpected = struct('file', {}, 'consumer', {}, 'kind', {});
+            for iFolder = 1:numel(obj.SaveFolderList)
+                try
+                    outcome = obj.callNodePreflight(node, analysisFcn, ...
+                        parameters, iFolder, noExpected);
+                catch
+                    continue        % this folder cannot be read: no answer
+                end
+                if ~(isstruct(outcome) && isscalar(outcome) && ...
+                        isfield(outcome, 'producedFiles'))
+                    continue
+                end
+                produced = unique(cellstr(string(outcome.producedFiles(:)))', 'stable');
+                availability.nFolders = availability.nFolders + 1;
+                for iFile = 1:numel(produced)
+                    idx = find(strcmpi(availability.files, produced{iFile}), 1);
+                    if isempty(idx)
+                        availability.files{end+1} = produced{iFile};
+                        availability.nFoldersByFile(end+1) = 1;
+                    else
+                        availability.nFoldersByFile(idx) = availability.nFoldersByFile(idx) + 1;
+                    end
+                end
+            end
+            availability.known = availability.nFolders > 0;
         end
 
         function varargout = diagnosePipeline(obj, varargin)
@@ -11206,6 +11303,125 @@ classdef PipelineManager < handle
             plan.message = '';
         end
 
+        function tf = nodeSupportsPreflight(obj, nodeLocal)
+            %NODESUPPORTSPREFLIGHT True when the node's function declares a preflight.
+            %
+            %   The flag is read from the function's current pipelineInfo, so a
+            %   pipeline saved before the function declared it (node.info keeps the
+            %   saved value) still gets the preflight. The saved flag is used only
+            %   when the current pipelineInfo cannot be resolved.
+
+            tf = isfield(nodeLocal, 'info') && isstruct(nodeLocal.info) && ...
+                isfield(nodeLocal.info, 'supportsPreflight') && ...
+                isequal(nodeLocal.info.supportsPreflight, true);
+
+            try
+                currentInfo = obj.getPipelineInfo(obj.getCallableFuncName(nodeLocal));
+                if isfield(currentInfo, 'supportsPreflight')
+                    tf = isequal(currentInfo.supportsPreflight, true);
+                end
+            catch
+                % Keep the saved value.
+            end
+        end
+
+        function parameters = preflightParameters(~, nodeLocal)
+            %PREFLIGHTPARAMETERS The node's parameter struct array with values filled in.
+            %
+            %   Parameters never edited keep their default as value.
+
+            parameters = nodeLocal.info.parameters;
+            for iParameter = 1:numel(parameters)
+                if ~isfield(parameters, 'value') || isempty(parameters(iParameter).value)
+                    parameters(iParameter).value = parameters(iParameter).default;
+                end
+            end
+        end
+
+        function outcome = callNodePreflight(obj, nodeLocal, analysisFcn, ...
+                parameters, iFolder, expectedFiles)
+            %CALLNODEPREFLIGHT Call fcn('preflight', SaveFolder, parameters, context) for one folder.
+            %
+            %   Builds the context (RawFolder, NodeID, StepName, ExpectedFiles) and
+            %   returns the function's outcome struct, or [] when the function
+            %   returns none. An error thrown by the function propagates.
+
+            rawFolder = 'Missing';
+            if iFolder <= numel(obj.RawFolderList)
+                rawFolder = obj.RawFolderList{iFolder};
+            end
+            context = struct( ...
+                'RawFolder', rawFolder, ...
+                'NodeID', nodeLocal.id, ...
+                'StepName', char(string(nodeLocal.name)), ...
+                'ExpectedFiles', expectedFiles);
+
+            % A function without outputs is called without requesting one.
+            try
+                wantsOutcome = nargout(analysisFcn) ~= 0;
+            catch
+                wantsOutcome = false;
+            end
+            if wantsOutcome
+                outcome = feval(analysisFcn, 'preflight', ...
+                    obj.SaveFolderList{iFolder}, parameters, context);
+            else
+                feval(analysisFcn, 'preflight', ...
+                    obj.SaveFolderList{iFolder}, parameters, context);
+                outcome = [];
+            end
+        end
+
+        function expected = preflightExpectedFiles(obj, nodeLocal)
+            %PREFLIGHTEXPECTEDFILES Files the rest of the pipeline expects from a node.
+            %
+            %   Struct array with fields file, consumer and kind:
+            %     'connection' - selectedFile of an outgoing connection; consumer
+            %                    is the name of the receiving step.
+            %     'fileSource' - for an acquisition initializer only: each .dat
+            %                    file-source node of the pipeline. The initializer
+            %                    re-imports the SaveFolder and deletes the old
+            %                    .dat files, so the file must be one it produces.
+            %   Part of the context passed to a function's 'preflight' call.
+
+            expected = struct('file', {}, 'consumer', {}, 'kind', {});
+
+            if ~isempty(obj.connections) && isfield(obj.connections, 'sourceNodeID')
+                for iConn = 1:numel(obj.connections)
+                    conn = obj.connections(iConn);
+                    if conn.sourceNodeID ~= nodeLocal.id || ...
+                            ~isfield(conn, 'selectedFile') || isempty(conn.selectedFile)
+                        continue
+                    end
+                    consumer = '';
+                    targetIdx = find([obj.nodes.id] == conn.targetNodeID, 1);
+                    if ~isempty(targetIdx)
+                        consumer = char(string(obj.nodes(targetIdx).name));
+                    end
+                    expected(end+1) = struct( ...
+                        'file', char(string(conn.selectedFile)), ...
+                        'consumer', consumer, ...
+                        'kind', 'connection'); %#ok<AGROW>
+                end
+            end
+
+            if strcmp(obj.resolveFreshSaveFolderRole(nodeLocal), 'acquisition-initializer')
+                for iNode = 1:numel(obj.nodes)
+                    other = obj.nodes(iNode);
+                    if ~isfield(other, 'kind') || ~strcmpi(other.kind, 'folder')
+                        continue
+                    end
+                    [~, ~, sourceExt] = fileparts(char(string(other.name)));
+                    if strcmpi(sourceExt, '.dat')
+                        expected(end+1) = struct( ...
+                            'file', char(string(other.name)), ...
+                            'consumer', char(string(other.name)), ...
+                            'kind', 'fileSource'); %#ok<AGROW>
+                    end
+                end
+            end
+        end
+
         function role = resolveFreshSaveFolderRole(obj, nodeLocal)
             %RESOLVEFRESHSAVEFOLDERROLE Resolve and validate a node's declared role.
 
@@ -17189,6 +17405,10 @@ classdef PipelineManager < handle
             %               'acquisition-companion'. The latter two roles are
             %               considered only for root nodes targeting a SaveFolder
             %               with no recognized processed-dataset artifacts.
+            %           supportsPreflight - Default false. When true the function
+            %               answers fcn('preflight', SaveFolder, parameters,
+            %               context) before the run; see validateNodePreflight
+            %               for the context fields and the optional outcome.
             %
             %   Metadata groups:
             %       info.arguments

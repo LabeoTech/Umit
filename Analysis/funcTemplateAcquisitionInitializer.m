@@ -37,6 +37,19 @@ function outFiles = funcTemplateAcquisitionInitializer(RawFolder, SaveFolder)
 %   the example MAT-file reader with the real acquisition reader. Rename
 %   the function, pipelineInfo name, output filename, and error IDs.
 %
+% Optional Preflight
+%   An importer whose output files depend on the raw acquisition (for
+%   example one channel file per illumination) can set
+%   info.supportsPreflight = true and answer
+%   OUTCOME = FCN('preflight', SAVEFOLDER, PARAMETERS, CONTEXT) before the
+%   run. CONTEXT.RawFolder is the raw folder of that SaveFolder and
+%   CONTEXT.ExpectedFiles lists the files the rest of the pipeline needs
+%   from this step. Throw an error when an expected file will not be
+%   produced (PipelineManager then skips only that folder); return
+%   OUTCOME.warnings (cellstr) for non-blocking findings. Read only the raw
+%   metadata: do not touch SAVEFOLDER. See ImagesClassification and
+%   PipelineManager.validateNodePreflight.
+%
 % See also PIPELINEMANAGER, FUNCTEMPLATEACQUISITIONCOMPANION,
 % APPENDIMPORTEDCHANNELINFO.
 

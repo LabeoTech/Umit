@@ -100,6 +100,28 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestHemoCompute < mat
                 iPreflightParameters('none')), 'Umitoolbox:RigLedger:noRigBound');
         end
 
+        function testPreflightAcceptsTheOptionalContext(testCase)
+            % PipelineManager passes a 4th argument (context); HemoCompute does
+            % not use it, and the 3-argument call stays valid.
+            unbound = fullfile(testCase.TempFolder, 'unboundContext');
+            mkdir(unbound);
+            iCreateSyntheticHemoDataset(unbound, false);
+            UMITRigLedger.writeNoRig(unbound, 'Origin', 'test');
+            context = struct('RawFolder', 'Missing', 'NodeID', 1, ...
+                'StepName', 'HemoCompute_1', ...
+                'ExpectedFiles', struct('file', {}, 'consumer', {}, 'kind', {}));
+
+            testCase.verifyError(@() HemoCompute('preflight', unbound, ...
+                iPreflightParameters('none')), 'Umitoolbox:RigLedger:noRigBound');
+            testCase.verifyError(@() HemoCompute('preflight', unbound, ...
+                iPreflightParameters('none'), context), 'Umitoolbox:RigLedger:noRigBound');
+            testCase.verifyError(@() HemoCompute('preflight', unbound, ...
+                iPreflightParameters('none'), context, 1), ...
+                'Umitoolbox:HemoCompute:InvalidPreflightCall');
+            testCase.verifyError(@() HemoCompute('preflight', unbound), ...
+                'Umitoolbox:HemoCompute:InvalidPreflightCall');
+        end
+
         function testArchivedLibraryRigStillAnalyses(testCase)
             folder = fullfile(testCase.TempFolder, 'archivedRig');
             mkdir(folder);

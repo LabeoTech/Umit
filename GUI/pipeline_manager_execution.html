@@ -232,7 +232,7 @@
       });
 
       model.selectedNodeID = Object.prototype.hasOwnProperty.call(d, "selectedNodeID") ? d.selectedNodeID : null;
-      model.note = d.note || "Executable run order. File sources are virtual inputs and are loaded only when consumed.";
+      model.note = d.note || "Steps run in the order listed. Input files are opened only when a step needs them.";
       render();
     }
 

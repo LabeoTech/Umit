@@ -5,6 +5,7 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %   classifiedFiles = ImagesClassification(RawFolder, SaveFolder, 'Name', Value, ...)
 %   [classifiedFiles, rigResolution] = ImagesClassification(...)
 %   info = ImagesClassification('pipelineInfo')
+%   outcome = ImagesClassification('preflight', SaveFolder, parameters, context)
 %
 %   This function reads raw interlaced .bin files produced by the LabeoTech
 %   IOS systems, separates the illumination sequence into one .dat file per
@@ -143,6 +144,28 @@ function [classifiedFiles, rigResolution] = ImagesClassification(RawFolder, Save
 %         raised before SaveFolder is touched. No Rig is ever created.
 %       - AcqInfos.mat is written atomically.
 %
+%   Preflight (PipelineManager, before any step runs): the 'preflight' call
+%   is made once per folder with the context struct PipelineManager builds
+%   (RawFolder, StepName, ExpectedFiles; see PipelineManager.validateNodePreflight).
+%   It reads only RawFolder/info.txt, with the same illumination-to-channel
+%   rules as the import, and:
+%       - errors (Umitoolbox:ImagesClassification:ChannelNotProduced) when a
+%         step or file source of the pipeline needs a .dat channel this
+%         acquisition will not produce; PipelineManager then skips only that
+%         folder;
+%       - raises the same info.txt-level errors the import would raise
+%         (inconsistent repeated exposure, a camera with only blank slots,
+%         incomplete or invalid slot exposures, a channel repeated across
+%         cameras);
+%       - returns outcome.warnings (cellstr) when info.txt is missing or
+%         unreadable, or for an unevenly spaced repeated channel, and
+%         outcome.producedFiles (cellstr: the channel files and
+%         AcqInfos.mat), which PipelineManager uses to offer only the
+%         channels this acquisition will produce when a step is added.
+%   Nothing in SaveFolder is read or written, and RawFolder "Missing" is
+%   ignored. The reading of info.txt is cached per file (path, date, size);
+%   "clear ImagesClassification" empties the cache.
+%
 %   Examples:
 %       classifiedFiles = ImagesClassification(rawFolder, saveFolder);
 %
@@ -163,6 +186,18 @@ allowedBinning = 1:8;
 if nargin == 1 && (ischar(RawFolder) || (isstring(RawFolder) && isscalar(RawFolder))) ...
         && strcmpi(strtrim(char(string(RawFolder))), 'pipelineInfo')
     classifiedFiles = localPipelineInfo();
+    return
+end
+
+if nargin >= 1 && (ischar(RawFolder) || (isstring(RawFolder) && isscalar(RawFolder))) ...
+        && strcmpi(strtrim(char(string(RawFolder))), 'preflight')
+    % The RawFolder slot carries the keyword; SaveFolder is the real folder.
+    if nargin ~= 4 || numel(varargin) ~= 2
+        error('Umitoolbox:ImagesClassification:InvalidPreflightCall', ...
+            ['Use ImagesClassification(''preflight'', SaveFolder, parameters, ' ...
+             'context).']);
+    end
+    classifiedFiles = localPreflight(SaveFolder, varargin{1}, varargin{2});
     return
 end
 
@@ -296,6 +331,7 @@ classifiedFiles = unique(classifiedFiles, 'stable');
             'Classify raw interlaced IOS binary data into channel .dat files.');
         info.version = '1.0.0';
         info.freshSaveFolderRole = 'acquisition-initializer';
+        info.supportsPreflight = true;
 
         info = PipelineManager.addInput(info, 'RawFolder', 'RawFolder', ...
             'Path to the folder containing the raw binary acquisition.', ...
@@ -719,65 +755,22 @@ Ry = round((LimY(2) - LimY(1) + 1) / BinningSpatial);
 % How many colors and in which order?
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 fprintf('Sorting images per channels.\n');
+% The slot list and the cross-camera check are shared with the preflight
+% (localBuildSlots), so the planned channels cannot drift from the import.
+Colors = localBuildSlots(AcqInfoStream);
 if AcqInfoStream.MultiCam
-    Tags = fieldnames(AcqInfoStream);
-    idx = contains(Tags, 'Illumination');
-    NbColors = sum(idx);
-    slotExposure = localSlotExposures(AcqInfoStream, NbColors);
-    Colors = struct('ID', {}, 'Color', {}, 'CamIdx', {}, 'FrameIdx', {}, 'Exposure', {}, ...
-        'Tag', {}, 'IsBlank', {});
-    for indC = 1:NbColors
-        Colors(indC).ID = indC;
-        eval(['Colors(' int2str(indC) ').Color = AcqInfoStream.Illumination' int2str(indC) '.Color;']);
-        eval(['Colors(' int2str(indC) ').CamIdx = AcqInfoStream.Illumination' int2str(indC) '.CamIdx;']);
-        eval(['Colors(' int2str(indC) ').FrameIdx = AcqInfoStream.Illumination' int2str(indC) '.FrameIdx;']);
-        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream, slotExposure(indC));
-    end
-
-    % Repeated output tags are allowed within one camera sequence but not
-    % across cameras because each output tag maps to one .dat file name.
-    % Blank slots write no file and take no part in this check.
-    idxSaved = find(~[Colors.IsBlank]);
-    TagList = {Colors(idxSaved).Tag};
-    UniqueTags = unique(TagList, 'stable');
-    for indT = 1:length(UniqueTags)
-        idxTag = idxSaved(strcmp(TagList, UniqueTags{indT}));
-        if length(unique([Colors(idxTag).CamIdx])) > 1
-            error(['Repeated illumination channel "' UniqueTags{indT} ...
-                '" was detected across cameras. Repeated illuminations ' ...
-                'are supported only within a single camera sequence.']);
-        end
-    end
-
     fprintf('Camera #1.\n');
     imgFilesList = dir([DataFolder 'img_*.bin']);
-    idx = find(arrayfun(@(x) Colors(x).CamIdx == 1, 1:size(Colors,2)));
-    [~, index] = sort([Colors(idx).FrameIdx]);
-    idx = idx(index);
-    channelInfo1 = ChannelsSort(imgFilesList, Colors(idx));
+    channelInfo1 = ChannelsSort(imgFilesList, localCameraSlots(Colors, 1));
     fprintf('Camera #1 Done.\n');
 
     fprintf('Camera #2.\n');
     imgFilesList = dir([DataFolder 'imgCam2_*.bin']);
-    idx = find(arrayfun(@(x) Colors(x).CamIdx == 2, 1:size(Colors,2)));
-    [~, index] = sort([Colors(idx).FrameIdx]);
-    idx = idx(index);
-    channelInfo2 = ChannelsSort(imgFilesList, Colors(idx));
+    channelInfo2 = ChannelsSort(imgFilesList, localCameraSlots(Colors, 2));
     channelInfoByCam = {channelInfo1, channelInfo2};
     channelInfo = [channelInfo1, channelInfo2];
     fprintf('Camera #2 Done.\n');
 else
-    Tags = fieldnames(AcqInfoStream);
-    idx = contains(Tags, 'Illumination');
-    NbColors = sum(idx);
-    slotExposure = localSlotExposures(AcqInfoStream, NbColors);
-    Colors = struct('ID', {}, 'Color', {}, 'Exposure', {}, 'Tag', {}, 'IsBlank', {});
-    for indC = 1:NbColors
-        Colors(indC).ID = indC;
-        eval(['Colors(' int2str(indC) ').Color = AcqInfoStream.Illumination' int2str(indC) '.Color;']);
-        Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream, slotExposure(indC));
-    end
-
     imgFilesList = dir([DataFolder 'img_*.bin']);
     channelInfo = ChannelsSort(imgFilesList, Colors);
     channelInfoByCam = {channelInfo};
@@ -833,52 +826,8 @@ outFile = [outFile, {channelInfo.datFile}];
         % are triggered, so FrameRateHz counts them). nSaved: the slots whose
         % frame is stored in img_*.bin; the frame stack holds those only.
         nSlots = size(colors, 2);
-        savedSlots = find(~[colors.IsBlank]);
+        [OutputGroups, savedSlots] = localBuildOutputGroups(colors);
         nSaved = numel(savedSlots);
-        if nSaved == 0
-            error('Umitoolbox:ImagesClassification:NoImagedIllumination', ...
-                ['No illumination with saved frames was found for this camera: ' ...
-                 'every slot of its cycle is blank.']);
-        end
-        OutputGroups = struct('Tag', {}, 'Color', {}, 'SeqIdx', {}, ...
-            'RepeatCount', {}, 'Exposure', {}, 'dTag', {}, 'CamIdx', {});
-
-        for indSaved = 1:nSaved
-            indSeq = savedSlots(indSaved);
-            idxGroup = [];
-            if ~isempty(OutputGroups)
-                idxGroup = find(strcmp({OutputGroups.Tag}, colors(indSeq).Tag), 1, 'first');
-            end
-
-            if isempty(idxGroup)
-                idxGroup = length(OutputGroups) + 1;
-                OutputGroups(idxGroup).Tag = colors(indSeq).Tag;
-                OutputGroups(idxGroup).Color = colors(indSeq).Color;
-                OutputGroups(idxGroup).SeqIdx = indSaved;
-                OutputGroups(idxGroup).RepeatCount = 1;
-                OutputGroups(idxGroup).Exposure = colors(indSeq).Exposure;
-                OutputGroups(idxGroup).dTag = [colors(indSeq).Tag '.dat'];
-                if isfield(colors, 'CamIdx')
-                    OutputGroups(idxGroup).CamIdx = colors(indSeq).CamIdx;
-                else
-                    OutputGroups(idxGroup).CamIdx = [];
-                end
-            else
-                if colors(indSeq).Exposure ~= OutputGroups(idxGroup).Exposure
-                    firstSlot = colors(savedSlots(OutputGroups(idxGroup).SeqIdx(1)));
-                    error('Umitoolbox:ImagesClassification:InconsistentRepeatedExposure', ...
-                        ['Repeated illumination channel "%s" has inconsistent exposure ' ...
-                         'values: Illumination%d = %g ms, Illumination%d = %g ms. All ' ...
-                         'slots of a repeated channel are saved in one file (%s) with ' ...
-                         'one exposure, so they must share the same exposure.'], ...
-                        colors(indSeq).Tag, firstSlot.ID, firstSlot.Exposure, ...
-                        colors(indSeq).ID, colors(indSeq).Exposure, ...
-                        OutputGroups(idxGroup).dTag);
-                end
-                OutputGroups(idxGroup).SeqIdx = [OutputGroups(idxGroup).SeqIdx indSaved];
-                OutputGroups(idxGroup).RepeatCount = length(OutputGroups(idxGroup).SeqIdx);
-            end
-        end
 
         % A repeated channel whose slots are not evenly spaced in the cycle
         % is saved with one uniform rate although its frames are unevenly
@@ -1176,12 +1125,21 @@ end
 
 function localWarnUnevenRepeats(group, savedColors, savedSlots, nSlots, rateHz)
 %LOCALWARNUNEVENREPEATS Warn when a repeated channel is not evenly spaced.
-%   The slots of a repeated channel are evenly spaced when the gaps between
-%   consecutive repeats, wrapping around the cycle, are all equal. Gaps are
-%   counted in slots of the whole cycle, blank slots included (a blank takes
-%   camera time). Only the slot positions are compared, not the individual
-%   slot durations.
+message = localUnevenRepeatsMessage(group, savedColors, savedSlots, nSlots, rateHz);
+if ~isempty(message)
+    warning('Umitoolbox:ImagesClassification:UnevenRepeatedChannel', '%s', message);
+end
+end
 
+function message = localUnevenRepeatsMessage(group, savedColors, savedSlots, nSlots, rateHz)
+%LOCALUNEVENREPEATSMESSAGE Warning text for an unevenly spaced repeated channel.
+%   Empty when the channel is evenly spaced. The slots of a repeated channel
+%   are evenly spaced when the gaps between consecutive repeats, wrapping
+%   around the cycle, are all equal. Gaps are counted in slots of the whole
+%   cycle, blank slots included (a blank takes camera time). Only the slot
+%   positions are compared, not the individual slot durations.
+
+message = '';
 pos = savedSlots(group.SeqIdx);
 gaps = diff([pos(:); pos(1) + nSlots]);
 if all(gaps == gaps(1))
@@ -1193,7 +1151,7 @@ if ~isempty(group.CamIdx)
 end
 slotText = strjoin(arrayfun(@(id) sprintf('Illumination%d', id), ...
     [savedColors(group.SeqIdx).ID], 'UniformOutput', false), ', ');
-warning('Umitoolbox:ImagesClassification:UnevenRepeatedChannel', ...
+message = sprintf( ...
     ['Repeated illumination channel "%s"%s is not evenly spaced in the ' ...
      'illumination cycle (%s; spacing %s of %d slots per cycle). "%s" holds ' ...
      'one uniform frame rate (%.4g Hz), so the true acquisition time of its ' ...
@@ -1203,6 +1161,261 @@ warning('Umitoolbox:ImagesClassification:UnevenRepeatedChannel', ...
      'Red-Green-Red-Green) to avoid this.'], ...
     group.Tag, camText, slotText, strjoin(compose('%d', gaps(:)'), '/'), ...
     nSlots, group.dTag, rateHz);
+end
+
+function Colors = localBuildSlots(AcqInfoStream)
+%LOCALBUILDSLOTS Illumination slots of info.txt with their exposure, tag and blank flag.
+%   Shared by the import and the preflight. For dual-camera data (MultiCam)
+%   every slot also carries CamIdx and FrameIdx, and a channel repeated
+%   across cameras is refused (each output tag maps to one .dat file name).
+%   Repeats within one camera sequence are allowed. Blank slots write no
+%   file and take no part in that check.
+
+Tags = fieldnames(AcqInfoStream);
+NbColors = sum(contains(Tags, 'Illumination'));
+slotExposure = localSlotExposures(AcqInfoStream, NbColors);
+isMultiCam = AcqInfoStream.MultiCam;
+if isMultiCam
+    Colors = struct('ID', {}, 'Color', {}, 'CamIdx', {}, 'FrameIdx', {}, 'Exposure', {}, ...
+        'Tag', {}, 'IsBlank', {});
+else
+    Colors = struct('ID', {}, 'Color', {}, 'Exposure', {}, 'Tag', {}, 'IsBlank', {});
+end
+for indC = 1:NbColors
+    entry = AcqInfoStream.(['Illumination' int2str(indC)]);
+    Colors(indC).ID = indC;
+    Colors(indC).Color = entry.Color;
+    if isMultiCam
+        Colors(indC).CamIdx = entry.CamIdx;
+        Colors(indC).FrameIdx = entry.FrameIdx;
+    end
+    Colors(indC) = localFillSlot(Colors(indC), AcqInfoStream, slotExposure(indC));
+end
+
+if isMultiCam
+    idxSaved = find(~[Colors.IsBlank]);
+    TagList = {Colors(idxSaved).Tag};
+    UniqueTags = unique(TagList, 'stable');
+    for indT = 1:length(UniqueTags)
+        idxTag = idxSaved(strcmp(TagList, UniqueTags{indT}));
+        if length(unique([Colors(idxTag).CamIdx])) > 1
+            error('Umitoolbox:ImagesClassification:RepeatedChannelAcrossCameras', '%s', ...
+                ['Repeated illumination channel "' UniqueTags{indT} ...
+                '" was detected across cameras. Repeated illuminations ' ...
+                'are supported only within a single camera sequence.']);
+        end
+    end
+end
+end
+
+function camColors = localCameraSlots(Colors, camIdx)
+%LOCALCAMERASLOTS Slots of one camera, in frame order.
+idx = find([Colors.CamIdx] == camIdx);
+[~, order] = sort([Colors(idx).FrameIdx]);
+camColors = Colors(idx(order));
+end
+
+function [OutputGroups, savedSlots] = localBuildOutputGroups(colors)
+%LOCALBUILDOUTPUTGROUPS Group one camera's saved slots into output channels.
+%   One group per output tag; a repeated tag merges into one group (one
+%   .dat file). savedSlots are the indices of the non-blank slots.
+%   SeqIdx are positions within savedSlots. Errors: a camera with only
+%   blank slots (NoImagedIllumination) and a repeated channel whose slots
+%   have different exposures (InconsistentRepeatedExposure).
+
+savedSlots = find(~[colors.IsBlank]);
+nSaved = numel(savedSlots);
+if nSaved == 0
+    error('Umitoolbox:ImagesClassification:NoImagedIllumination', ...
+        ['No illumination with saved frames was found for this camera: ' ...
+         'every slot of its cycle is blank.']);
+end
+OutputGroups = struct('Tag', {}, 'Color', {}, 'SeqIdx', {}, ...
+    'RepeatCount', {}, 'Exposure', {}, 'dTag', {}, 'CamIdx', {});
+
+for indSaved = 1:nSaved
+    indSeq = savedSlots(indSaved);
+    idxGroup = [];
+    if ~isempty(OutputGroups)
+        idxGroup = find(strcmp({OutputGroups.Tag}, colors(indSeq).Tag), 1, 'first');
+    end
+
+    if isempty(idxGroup)
+        idxGroup = length(OutputGroups) + 1;
+        OutputGroups(idxGroup).Tag = colors(indSeq).Tag;
+        OutputGroups(idxGroup).Color = colors(indSeq).Color;
+        OutputGroups(idxGroup).SeqIdx = indSaved;
+        OutputGroups(idxGroup).RepeatCount = 1;
+        OutputGroups(idxGroup).Exposure = colors(indSeq).Exposure;
+        OutputGroups(idxGroup).dTag = [colors(indSeq).Tag '.dat'];
+        if isfield(colors, 'CamIdx')
+            OutputGroups(idxGroup).CamIdx = colors(indSeq).CamIdx;
+        else
+            OutputGroups(idxGroup).CamIdx = [];
+        end
+    else
+        if colors(indSeq).Exposure ~= OutputGroups(idxGroup).Exposure
+            firstSlot = colors(savedSlots(OutputGroups(idxGroup).SeqIdx(1)));
+            error('Umitoolbox:ImagesClassification:InconsistentRepeatedExposure', ...
+                ['Repeated illumination channel "%s" has inconsistent exposure ' ...
+                 'values: Illumination%d = %g ms, Illumination%d = %g ms. All ' ...
+                 'slots of a repeated channel are saved in one file (%s) with ' ...
+                 'one exposure, so they must share the same exposure.'], ...
+                colors(indSeq).Tag, firstSlot.ID, firstSlot.Exposure, ...
+                colors(indSeq).ID, colors(indSeq).Exposure, ...
+                OutputGroups(idxGroup).dTag);
+        end
+        OutputGroups(idxGroup).SeqIdx = [OutputGroups(idxGroup).SeqIdx indSaved];
+        OutputGroups(idxGroup).RepeatCount = length(OutputGroups(idxGroup).SeqIdx);
+    end
+end
+end
+
+function plan = localPlanChannels(AcqInfoStream)
+%LOCALPLANCHANNELS The .dat files an import of this info.txt will create.
+%   Read-only and independent of the raw frames. plan.datFiles lists the
+%   files in import order (camera 1, then camera 2); plan.cameras holds, per
+%   camera, the slots, output groups, saved-slot indices and cycle length.
+%   Raises the info.txt-level import errors.
+
+Colors = localBuildSlots(AcqInfoStream);
+if AcqInfoStream.MultiCam
+    cameraColors = {localCameraSlots(Colors, 1), localCameraSlots(Colors, 2)};
+else
+    cameraColors = {Colors};
+end
+
+plan = struct('datFiles', {{}}, 'frameRateHz', AcqInfoStream.FrameRateHz, ...
+    'cameras', struct('colors', {}, 'groups', {}, 'savedSlots', {}, 'nSlots', {}));
+for indCam = 1:numel(cameraColors)
+    [groups, savedSlots] = localBuildOutputGroups(cameraColors{indCam});
+    plan.cameras(indCam) = struct('colors', cameraColors{indCam}, 'groups', groups, ...
+        'savedSlots', savedSlots, 'nSlots', size(cameraColors{indCam}, 2));
+    plan.datFiles = [plan.datFiles, {groups.dTag}];
+end
+end
+
+function entry = localCachedPlan(rawFolder)
+%LOCALCACHEDPLAN Channel plan of RawFolder/info.txt, cached by file date and size.
+%   The result is a struct with stamp, plan and error (identifier and
+%   message of the error thrown while reading or planning, else empty).
+%   Failures are cached too, so repeated validation does not re-read a
+%   broken file. "clear ImagesClassification" empties the cache.
+
+persistent cache
+if isempty(cache)
+    cache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+end
+infoFile = fullfile(rawFolder, 'info.txt');
+fileInfo = dir(infoFile);
+stamp = [fileInfo(1).datenum, fileInfo(1).bytes];
+if isKey(cache, infoFile)
+    entry = cache(infoFile);
+    if isequal(entry.stamp, stamp)
+        return
+    end
+end
+entry = struct('stamp', stamp, 'plan', [], 'error', []);
+try
+    entry.plan = localPlanChannels(ReadInfoFile(rawFolder));
+catch exception
+    entry.error = struct('identifier', exception.identifier, 'message', exception.message);
+end
+cache(infoFile) = entry;
+end
+
+function outcome = localPreflight(~, parameters, context)
+%LOCALPREFLIGHT Check, before the run, that the channels the pipeline uses will exist.
+%   See the "Preflight" paragraph of the help. SaveFolder is not used: only
+%   RawFolder/info.txt is read.
+
+outcome = struct('warnings', {{}});
+if ~isstruct(context) || ~isscalar(context) || ~isfield(context, 'RawFolder')
+    error('Umitoolbox:ImagesClassification:InvalidPreflightContext', ...
+        'The preflight context must be a struct with a RawFolder field.');
+end
+
+rawFolder = strtrim(char(string(context.RawFolder)));
+if isempty(rawFolder) || strcmpi(rawFolder, 'Missing')
+    return      % PipelineManager already skips and reports this folder
+end
+
+if ~isfile(fullfile(rawFolder, 'info.txt'))
+    outcome.warnings{end+1} = sprintf( ...
+        ['Cannot check which channels this acquisition will produce: ' ...
+         'info.txt was not found in "%s".'], rawFolder);
+    return
+end
+
+entry = localCachedPlan(rawFolder);
+if ~isempty(entry.error)
+    if startsWith(entry.error.identifier, 'Umitoolbox:ImagesClassification:')
+        error(entry.error.identifier, '%s', entry.error.message);
+    end
+    outcome.warnings{end+1} = sprintf( ...
+        ['Cannot check which channels this acquisition will produce: ' ...
+         'info.txt in "%s" could not be read (%s).'], rawFolder, entry.error.message);
+    return
+end
+plan = entry.plan;
+% Every import writes AcqInfos.mat besides the channel files.
+outcome.producedFiles = [plan.datFiles, {'AcqInfos.mat'}];
+
+% Import warnings that depend on info.txt only.
+binningTemp = localPreflightParameter(parameters, 'BinningTemp', 1);
+for indCam = 1:numel(plan.cameras)
+    camera = plan.cameras(indCam);
+    for indG = 1:numel(camera.groups)
+        group = camera.groups(indG);
+        if group.RepeatCount > 1
+            message = localUnevenRepeatsMessage(group, camera.colors(camera.savedSlots), ...
+                camera.savedSlots, camera.nSlots, ...
+                plan.frameRateHz * group.RepeatCount / (camera.nSlots * binningTemp));
+            if ~isempty(message)
+                outcome.warnings{end+1} = message;
+            end
+        end
+    end
+end
+
+% Channels the pipeline needs but the acquisition will not produce.
+if ~isfield(context, 'ExpectedFiles') || isempty(context.ExpectedFiles)
+    return
+end
+expected = context.ExpectedFiles;
+items = {};
+for k = 1:numel(expected)
+    fileName = char(string(expected(k).file));
+    if ~endsWith(fileName, '.dat', 'IgnoreCase', true) || ...
+            any(strcmpi(fileName, plan.datFiles))
+        continue
+    end
+    if isfield(expected, 'kind') && strcmp(char(string(expected(k).kind)), 'fileSource')
+        items{end+1} = sprintf('%s (file source)', fileName); %#ok<AGROW>
+    else
+        items{end+1} = sprintf('%s (step "%s")', fileName, ...
+            char(string(expected(k).consumer))); %#ok<AGROW>
+    end
+end
+if ~isempty(items)
+    error('Umitoolbox:ImagesClassification:ChannelNotProduced', ...
+        ['This acquisition will produce %s, but the pipeline uses %s. ' ...
+         'Choose another channel or remove the step that needs it.'], ...
+        strjoin(plan.datFiles, ', '), strjoin(unique(items, 'stable'), ', '));
+end
+end
+
+function value = localPreflightParameter(parameters, name, default)
+%LOCALPREFLIGHTPARAMETER Value of a PipelineManager parameter struct entry, or the default.
+value = default;
+if isstruct(parameters) && isfield(parameters, 'name') && isfield(parameters, 'value')
+    idx = find(strcmpi({parameters.name}, name), 1);
+    if ~isempty(idx) && isnumeric(parameters(idx).value) && ...
+            isscalar(parameters(idx).value) && isfinite(parameters(idx).value) && ...
+            parameters(idx).value > 0
+        value = double(parameters(idx).value);
+    end
+end
 end
 
 function slotExposure = localSlotExposures(AcqInfoStream, nSlots)
