@@ -29,7 +29,9 @@ function placeAppInsideCaller(callerApp, mainApp, positionName, varargin)
 %       - "top-*" aligns top coordinates.
 %       - "bottom-*" aligns bottom coordinates.
 %       - "left" and "right" use the requested margin.
-%       - mainApp size is preserved.
+%       - mainApp size is preserved, unless the window does not fit on its
+%         monitor: a resizable window is then shrunk and any window is moved
+%         back on screen (see fitFigureToScreen).
 
 p = inputParser;
 p.FunctionName = 'placeAppInsideCaller';
@@ -67,7 +69,7 @@ drawnow limitrate
 callerUnits = callerFig.Units;
 mainUnits   = mainFig.Units;
 
-cleanupObj = onCleanup(@() iRestoreUnits(callerFig, callerUnits, mainFig, mainUnits)); %#ok<NASGU>
+cleanupObj = onCleanup(@() iRestoreUnits(callerFig, callerUnits, mainFig, mainUnits));
 
 callerFig.Units = 'pixels';
 mainFig.Units = 'pixels';
@@ -109,6 +111,16 @@ switch positionName
 end
 
 mainFig.Position = [newLeft, newBottom, mainWidth, mainHeight];
+
+% Centering on a caller near a screen edge, or on a small/scaled screen, can
+% leave the window partly off the monitor. Fit it back; placement must never
+% fail because of this.
+if isa(mainFig, 'matlab.ui.Figure')
+    try
+        fitFigureToScreen(mainFig);
+    catch
+    end
+end
 
 drawnow limitrate
 
