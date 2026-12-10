@@ -76,7 +76,14 @@ nav_order: 1
 <p>The missing Save Folders are created when you choose <strong>Apply</strong> in the Data Folders dialog, just before the pipeline context is built. If a folder cannot be created, or the context cannot be built, the folders created by that <strong>Apply</strong> are removed again (only while they are still empty) and the dialog stays open.</p>
 <p style="text-align:center"><img src="../../assets/img/current/pipeline-manager-data-folders-ready.png" alt="Data Folders dialog with three rows whose new Save Folders are shown with the status Will be created" width="880"><br><em>(1) New Save Folders, one per Raw Folder. (2) Their status. (3) How many will be created. (4) <strong>Apply</strong> creates them.</em></p>
 <h3 id="batch-folders-save-first">Start from SaveFolders</h3>
-<p>Choose <strong>Add SaveFolder...</strong> or <strong>Add from parent...</strong> to add folders that already exist. Their Raw Folder stays <samp>Missing</samp> until you set it with the list <strong>RawFolder for N selected...</strong>:</p>
+<p>Choose <strong>Add SaveFolder...</strong> or <strong>Add from parent...</strong> to add folders that already exist. A Save Folder that was imported or opened before remembers its Raw Folder, so the tool reads it for you (from <samp>DataParams.mat</samp> in the Save Folder) and checks that it is still on disk. The <strong>Notes</strong> column says what happened:</p>
+<table><tr><th>Note</th><th>Meaning</th></tr>
+<tr><td><samp>From metadata</samp></td><td>The Raw Folder was read from the Save Folder and exists. It is already filled in.</td></tr>
+<tr><td><samp>Stored Raw not found</samp></td><td>A Raw Folder is stored but is no longer on disk (moved, deleted, or on another computer). The Raw Folder is left as <samp>Missing</samp>.</td></tr>
+<tr><td><samp>DataParams unreadable</samp></td><td>The Save Folder has a <samp>DataParams.mat</samp> that could not be read. The Raw Folder is left as <samp>Missing</samp>.</td></tr>
+<tr><td>(empty)</td><td>Nothing is stored, or the folder has no <samp>DataParams.mat</samp>. The Raw Folder is <samp>Missing</samp>.</td></tr>
+</table>
+<p>A note goes away as soon as you change that row's Raw Folder. Where the Raw Folder is <samp>Missing</samp>, or is wrong, set it with the list <strong>RawFolder for N selected...</strong>:</p>
 <table><tr><th>Entry</th><th>Result</th></tr>
 <tr><td><strong>Same as SaveFolder</strong></td><td>Uses each row's Save Folder as its own raw source, for folders that hold both.</td></tr>
 <tr><td><strong>Choose one folder... (1 row)</strong></td><td>Sets one Raw Folder for one selected row.</td></tr>
