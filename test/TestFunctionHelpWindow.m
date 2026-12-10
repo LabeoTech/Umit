@@ -137,7 +137,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionHelpWindo
                 'Only http(s) addresses of the openUrl event reach the browser.');
         end
 
-        function theTreeMenuExistsOnlyForAFunctionWithAPage(testCase)
+        function theTreeMenuFollowsWhatTheFunctionOffers(testCase)
             fig = uifigure('Visible', 'off');
             testCase.addTeardown(@() delete(fig));
             tree = uitree(fig);
@@ -145,31 +145,70 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionHelpWindo
             withoutPage = uitreenode(tree, 'Text', 'run_BloodFlow');
             infoWith = PipelineManager.setDocPage( ...
                 PipelineManager.createPipelineInfo('GSR', 'x'), 'documentation/userDocs/fcns/GSR.html');
-            infoWithout = PipelineManager.createPipelineInfo('run_BloodFlow', 'x');
+            infoWithout = PipelineManager.createPipelineInfo('run_BloodFlow', '');
+            infoDescription = PipelineManager.createPipelineInfo('run_BloodFlow', 'Estimate blood flow.');
+            descriptionOnly = uitreenode(tree, 'Text', 'run_BloodFlow2');
 
             menu = attachFunctionDocMenu(fig, withPage, 'GSR', infoWith);
             noMenu = attachFunctionDocMenu(fig, withoutPage, 'run_BloodFlow', infoWithout);
+            descriptionMenu = attachFunctionDocMenu(fig, descriptionOnly, 'run_BloodFlow2', infoDescription);
 
             testCase.verifyNotEmpty(menu);
             testCase.verifyEqual(withPage.ContextMenu, menu);
             testCase.verifyEqual(menu.Tag, 'FunctionDocMenu');
             testCase.verifyEqual(menu.Children.Text, 'Open documentation');
+            testCase.verifyEqual(descriptionOnly.ContextMenu, descriptionMenu);
+            testCase.verifyEqual(descriptionMenu.Children.Text, 'Show description', ...
+                'A function without a page offers its description.');
             testCase.verifyEmpty(noMenu);
-            testCase.verifyEmpty(withoutPage.ContextMenu, 'No documentation is offered without a page.');
+            testCase.verifyEmpty(withoutPage.ContextMenu, ...
+                'Neither a page nor a description: nothing is offered.');
             testCase.verifySubstring(char(string(tree.Tooltip)), 'Right-click a function', ...
                 'The tree tells the user that the menu exists.');
         end
 
-        function noTreeTooltipWhenNoFunctionHasAPage(testCase)
+        function noTreeTooltipWhenNoFunctionOffersAnything(testCase)
             fig = uifigure('Visible', 'off');
             testCase.addTeardown(@() delete(fig));
             tree = uitree(fig);
             node = uitreenode(tree, 'Text', 'run_BloodFlow');
 
             attachFunctionDocMenu(fig, node, 'run_BloodFlow', ...
-                PipelineManager.createPipelineInfo('run_BloodFlow', 'x'));
+                PipelineManager.createPipelineInfo('run_BloodFlow', ''));
 
             testCase.verifyEmpty(char(string(tree.Tooltip)));
+        end
+
+        function aFunctionWithoutAPageShowsItsDescription(testCase)
+            [mode, fig] = openFunctionHelpWindow('run_BloodFlow', '', [], ...
+                'Description', 'Estimate blood flow from <speckle> & more.', ...
+                'DocsRoot', testCase.Docs, 'Visible', false, 'BrowserFcn', @testCase.record, ...
+                'Theme', 'light');
+
+            testCase.verifyEqual(mode, 'window');
+            testCase.verifyEmpty(testCase.Calls, 'There is no online page to open.');
+            text = fileread(fig.UserData.html.HTMLSource);
+            testCase.verifySubstring(text, '<h2>run_BloodFlow</h2>');
+            testCase.verifySubstring(text, 'Estimate blood flow from &lt;speckle&gt; &amp; more.', ...
+                'The description is escaped.');
+            testCase.verifySubstring(text, 'help-theme.css', 'It is styled like the pages.');
+            testCase.verifyEqual(char(fig.UserData.browserButton.Enable), 'off', ...
+                '"Open in browser" is disabled without an online page.');
+
+            % The next function with a page switches the button on again.
+            [~, fig2] = openFunctionHelpWindow('One', 'documentation/userDocs/fcns/One.html', [], ...
+                'DocsRoot', testCase.Docs, 'Visible', false, 'BrowserFcn', @testCase.record, 'Theme', 'light');
+            testCase.verifyEqual(char(fig2.UserData.browserButton.Enable), 'on');
+        end
+
+        function aDescriptionWorksWithoutTheDocsFolder(testCase)
+            noDocs = fullfile(testCase.Docs, 'missing');
+            [mode, fig] = openFunctionHelpWindow('run_BloodFlow', '', [], 'Description', 'Plain text.', ...
+                'DocsRoot', noDocs, 'Visible', false, 'BrowserFcn', @testCase.record, 'Theme', 'light');
+
+            testCase.verifyEqual(mode, 'window');
+            testCase.verifySubstring(fileread(fig.UserData.html.HTMLSource), 'Plain text.');
+            testCase.verifyEmpty(testCase.Calls);
         end
     end
 

@@ -29,6 +29,10 @@ function [mode, figureHandle] = openFunctionHelpWindow(funcName, docPage, caller
 %       BrowserFcn - function handle called with the online address when the
 %                    page has to open in the browser. Default
 %                    @(url) web(url, '-browser').
+%       Description - text shown, as a small themed page, when docPage is empty
+%                    (a function without a documentation page: its
+%                    pipelineInfo description). Nothing is shown when both are
+%                    empty; "Open in browser" is disabled for such a page.
 %       Theme      - 'auto' (default: the umIT light/dark theme, like every
 %                    other window), 'light', 'dark' or 'none' (unstyled page).
 %                    The page then uses the site's stylesheet (stageDocPage);
@@ -49,25 +53,38 @@ arguments
     opts.Visible (1,1) logical = true
     opts.BrowserFcn = @(url) web(url, '-browser')
     opts.Theme (1,:) char {mustBeMember(opts.Theme, {'auto', 'light', 'dark', 'none'})} = 'auto'
+    opts.Description = ''
 end
 
 mode = 'none';
 figureHandle = [];
 funcName = char(string(funcName));
 docPage = strtrim(char(string(docPage)));
-if isempty(docPage)
+description = strtrim(char(string(opts.Description)));
+
+% A function without a documentation page shows its pipelineInfo description
+% instead (nothing to open online); with neither there is nothing to show.
+isDescription = isempty(docPage);
+if isDescription && isempty(description)
     return
 end
-onlineUrl = [PipelineManager.docsBaseUrl '/' docPage];
+onlineUrl = '';
+if ~isDescription
+    onlineUrl = [PipelineManager.docsBaseUrl '/' docPage];
+end
 
 docsRoot = char(string(opts.DocsRoot));
 if isempty(docsRoot)
-    docsRoot = iFindDocsRoot(docPage);
+    probe = docPage;
+    if isDescription
+        probe = 'documentation/assets/css/help-light.css';      % only the stylesheet is needed
+    end
+    docsRoot = iFindDocsRoot(probe);
 end
 
 createdHere = false;
 try
-    if isempty(docsRoot)
+    if isempty(docsRoot) && ~isDescription
         error('Umitoolbox:openFunctionHelpWindow:noLocalDocs', 'No local documentation folder.');
     end
     themeMode = opts.Theme;
@@ -89,11 +106,13 @@ try
     data = figureHandle.UserData;
 
     [stagedFile, stageFolder] = stageDocPage(docPage, docsRoot, PipelineManager.docsBaseUrl, ...
-        'StageFolder', fullfile(tempdir, ['umit_help_' iUniqueTag()]), 'Theme', themeMode);
+        'StageFolder', fullfile(tempdir, ['umit_help_' iUniqueTag()]), 'Theme', themeMode, ...
+        'Title', funcName, 'Description', description);
     oldFolder = data.stageFolder;
     data.stageFolder = stageFolder;
     data.onlineUrl = onlineUrl;
     figureHandle.UserData = data;
+    data.browserButton.Enable = iOnOff(~isempty(onlineUrl));
     data.html.HTMLSource = stagedFile;
     data.title.Text = funcName;
     figureHandle.Name = ['Function help - ' funcName];
@@ -107,6 +126,12 @@ catch exception
         delete(figureHandle);       % a window that never showed a page
     end
     figureHandle = [];
+    if isDescription
+        mode = 'none';          % no online page to fall back to
+        warning('Umitoolbox:openFunctionHelpWindow:descriptionFailed', ...
+            'The description of %s could not be shown (%s).', funcName, exception.message);
+        return
+    end
     mode = 'browser';
     opts.BrowserFcn(onlineUrl);
     if ~strcmp(exception.identifier, 'Umitoolbox:openFunctionHelpWindow:noLocalDocs')
@@ -114,6 +139,14 @@ catch exception
             'The local help page of %s could not be shown (%s). Opened the online page instead.', ...
             funcName, exception.message);
     end
+end
+end
+
+function text = iOnOff(tf)
+%IONOFF 'on' or 'off' for a logical.
+text = 'off';
+if tf
+    text = 'on';
 end
 end
 
@@ -152,7 +185,8 @@ html.Layout.Row = 2;
 html.HTMLEventReceivedFcn = @(~, event) iOnHtmlEvent(event, browserFcn);
 
 figureHandle.UserData = struct('html', html, 'title', titleLabel, ...
-    'stageFolder', '', 'onlineUrl', '', 'themeMode', themeMode);
+    'browserButton', browserButton, 'stageFolder', '', 'onlineUrl', '', ...
+    'themeMode', themeMode);
 browserButton.ButtonPushedFcn = @(~, ~) browserFcn(figureHandle.UserData.onlineUrl);
 figureHandle.CloseRequestFcn = @(src, ~) iClose(src);
 

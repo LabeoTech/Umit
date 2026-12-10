@@ -165,6 +165,34 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestStageDocPage < ma
             end
         end
 
+        function aDescriptionPageIsBuiltFromTitleAndText(testCase)
+            [file, folder] = stageDocPage('', testCase.Docs, 'https://example.org', ...
+                'StageFolder', testCase.Out, 'Theme', 'dark', ...
+                'Title', 'run_<X>', 'Description', '  Flow & contrast "K".  ');
+            text = fileread(file);
+
+            testCase.verifySubstring(text, '<h2>run_&lt;X&gt;</h2>');
+            testCase.verifySubstring(text, '<p>Flow &amp; contrast &quot;K&quot;.</p>');
+            testCase.verifySubstring(text, 'href="help-theme.css"');
+            testCase.verifySubstring(text, '<div class="main-content-wrap">');
+            testCase.verifySubstring(text, 'sendEventToMATLAB("openUrl"');
+            testCase.verifyTrue(isfile(fullfile(folder, 'help-theme.css')));
+        end
+
+        function aDescriptionPageNeedsNoDocsFolder(testCase)
+            [file, folder] = stageDocPage('', '', 'https://example.org', ...
+                'StageFolder', testCase.Out, 'Theme', 'light', 'Title', 'f', 'Description', 'Text.');
+
+            testCase.verifySubstring(fileread(file), '<p>Text.</p>');
+            testCase.verifyFalse(contains(fileread(file), 'help-theme.css'), 'No stylesheet without docs.');
+            testCase.verifyFalse(isfile(fullfile(folder, 'help-theme.css')));
+        end
+
+        function noPageAndNoDescriptionIsAnError(testCase)
+            testCase.verifyError(@() stageDocPage('', testCase.Docs, 'https://example.org', ...
+                'Title', 'f', 'Description', '   '), 'Umitoolbox:stageDocPage:nothingToShow');
+        end
+
         function aMissingPageIsAnError(testCase)
             testCase.verifyError(@() stageDocPage('documentation/userDocs/fcns/None.html', ...
                 testCase.Docs, 'https://example.org', 'StageFolder', testCase.Out), ...

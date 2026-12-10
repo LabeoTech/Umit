@@ -39,6 +39,10 @@ function [stagedFile, stageFolder] = stageDocPage(docPage, docsRoot, baseUrl, op
 %                     folder under tempdir. A previous staging in it is
 %                     replaced.
 %       Theme       - 'none' (default), 'light' or 'dark'.
+%       Title, Description - for a function without a documentation page:
+%                     call with docPage '' and the page is a heading (Title)
+%                     and a paragraph (Description, HTML-escaped), themed like
+%                     any other page. docsRoot may then be '' (an unstyled page).
 %
 %   Outputs:
 %       stagedFile  - the HTML file to give to uihtml.HTMLSource.
@@ -55,6 +59,8 @@ arguments
     baseUrl
     options.StageFolder = ''
     options.Theme (1,:) char {mustBeMember(options.Theme, {'none', 'light', 'dark'})} = 'none'
+    options.Title = ''
+    options.Description = ''
 end
 
 docPage = char(string(docPage));
@@ -62,10 +68,21 @@ docsRoot = char(string(docsRoot));
 baseUrl = regexprep(char(string(baseUrl)), '/+$', '');
 theme = options.Theme;
 
-sourceFile = fullfile(docsRoot, strrep(docPage, '/', filesep));
-if ~isfile(sourceFile)
-    error('Umitoolbox:stageDocPage:pageNotFound', ...
-        'The documentation page "%s" was not found under "%s".', docPage, docsRoot);
+% Without a page (docPage empty) a small page is built from Title and
+% Description, for a function that has no documentation page.
+isDescriptionPage = isempty(docPage);
+if isDescriptionPage
+    if isempty(strtrim(char(string(options.Description))))
+        error('Umitoolbox:stageDocPage:nothingToShow', ...
+            'No documentation page and no description were given.');
+    end
+    sourceFile = fullfile(docsRoot, 'description.html');
+else
+    sourceFile = fullfile(docsRoot, strrep(docPage, '/', filesep));
+    if ~isfile(sourceFile)
+        error('Umitoolbox:stageDocPage:pageNotFound', ...
+            'The documentation page "%s" was not found under "%s".', docPage, docsRoot);
+    end
 end
 
 stageFolder = char(string(options.StageFolder));
@@ -77,9 +94,15 @@ if isfolder(stageFolder)
 end
 mkdir(stageFolder);
 
-text = fileread(sourceFile, 'Encoding', 'UTF-8');
-% Front matter: a leading block between two --- lines.
-text = regexprep(text, '(?s)^\s*---[ \t]*\r?\n.*?\r?\n---[ \t]*\r?\n', '', 'once');
+if isDescriptionPage
+    text = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' ...
+        iEscapeHtml(options.Title) '</title></head><body><h2>' iEscapeHtml(options.Title) ...
+        '</h2><p>' iEscapeHtml(strtrim(char(string(options.Description)))) '</p></body></html>' newline];
+else
+    text = fileread(sourceFile, 'Encoding', 'UTF-8');
+    % Front matter: a leading block between two --- lines.
+    text = regexprep(text, '(?s)^\s*---[ \t]*\r?\n.*?\r?\n---[ \t]*\r?\n', '', 'once');
+end
 
 docsRootCanonical = iCanonical(docsRoot);
 pageFolder = fileparts(sourceFile);
@@ -93,7 +116,7 @@ text = iMapTokens(text, '<a(?:\s[^>]*?)?\shref="([^"]+)"', @iRewriteLink);
 
 % ---- Theme: the site's stylesheet and its content container -------------------
 themeFile = fullfile(docsRoot, 'documentation', 'assets', 'css', ['help-' theme '.css']);
-if ~strcmp(theme, 'none') && isfile(themeFile)
+if ~strcmp(theme, 'none') && ~isempty(docsRoot) && isfile(themeFile)
     css = fileread(themeFile, 'Encoding', 'UTF-8');
     css = iMapTokens(css, 'url\(\s*["'']?([^"'')]+)["'']?\s*\)', ...
         @(reference) iStageResource(reference, fileparts(themeFile)));
@@ -177,6 +200,15 @@ fclose(fid);
         end
         rewritten = iResolveUrl(baseUrl, pageUrlFolder, link);
     end
+end
+
+function text = iEscapeHtml(text)
+%IESCAPEHTML Escape text for HTML content.
+text = char(string(text));
+text = strrep(text, '&', '&amp;');
+text = strrep(text, '<', '&lt;');
+text = strrep(text, '>', '&gt;');
+text = strrep(text, '"', '&quot;');
 end
 
 function text = iMapTokens(text, pattern, mapFcn)
