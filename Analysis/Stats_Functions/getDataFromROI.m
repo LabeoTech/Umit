@@ -155,6 +155,7 @@ validateUMTStruct(outData, 'requireEventInfo', false);
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Extract ROI-organized data from image-backed inputs and return a roi UMT.');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/getDataFromROI.html');
 
         info.version = '1.0.0';
 

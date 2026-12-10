@@ -111,6 +111,7 @@ outFile{end+1} = infoName;
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Export image .dat data to TIFF file(s).');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/ConvertToTiff.html');
         info.version = '2.0.0';
 
         info = PipelineManager.addInput(info, 'data', ...

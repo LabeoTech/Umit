@@ -237,6 +237,7 @@ error('normalizeLPF:UnsupportedInputType', ...
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Normalize image data by low-pass filtering.');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/normalizeLPF.html');
 
         info.version = '2.0.0';
 

@@ -141,6 +141,7 @@ error('apply_detrend:UnsupportedInputType', ...
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Apply linear detrending along the time dimension.');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/apply_detrend.html');
 
         info.version = '1.0.0';
 

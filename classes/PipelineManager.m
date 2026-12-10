@@ -129,6 +129,8 @@ classdef PipelineManager < handle
             };
 
         tempOutputPrefix = 'PMTMP_' % Reserved same-folder prefix for temporary PipelineManager outputs.
+
+        docsBaseUrl = 'https://labeotech.github.io/Umit' % Online documentation site (info.docPage is relative to it).
     end
 
     methods
@@ -17409,6 +17411,10 @@ classdef PipelineManager < handle
             %               answers fcn('preflight', SaveFolder, parameters,
             %               context) before the run; see validateNodePreflight
             %               for the context fields and the optional outcome.
+            %           docPage - Online documentation page of the function ('' if
+            %               none); declare it with PipelineManager.setDocPage.
+            %               PipelineManagerTool offers "Open documentation" only
+            %               for a function that declares one.
             %
             %   Metadata groups:
             %       info.arguments
@@ -17559,6 +17565,42 @@ classdef PipelineManager < handle
 
             info.notes = {};
 
+            % Online documentation page of the function (see setDocPage).
+            % Empty for a function without a page.
+            info.docPage = '';
+
+        end
+
+        function info = setDocPage(info, docPage)
+            %SETDOCPAGE Declare the online documentation page of a function.
+            %
+            %   info = PipelineManager.setDocPage(info, docPage)
+            %
+            %   docPage is the page's path relative to the documentation site, as in
+            %   the page's permalink without the leading slash, for example
+            %   'documentation/userDocs/fcns/GSR.html'. PipelineManagerTool offers
+            %   "Open documentation" for a function only when it declares a page;
+            %   the address is docUrl(info). Error:
+            %   Umitoolbox:PipelineManager:invalidDocPage.
+
+            docPage = strtrim(char(string(docPage)));
+            if isempty(regexp(docPage, '^[A-Za-z0-9_\-][A-Za-z0-9_\-./]*\.html$', 'once')) || ...
+                    contains(docPage, '..')
+                error('Umitoolbox:PipelineManager:invalidDocPage', ...
+                    ['The documentation page "%s" of "%s" must be a site-relative .html ' ...
+                     'path such as "documentation/userDocs/fcns/GSR.html".'], ...
+                    docPage, char(string(info.name)));
+            end
+            info.docPage = docPage;
+        end
+
+        function url = docUrl(info)
+            %DOCURL Online documentation address of a function, '' when none is declared.
+            url = '';
+            if isstruct(info) && isscalar(info) && isfield(info, 'docPage') && ...
+                    ~isempty(info.docPage)
+                url = [PipelineManager.docsBaseUrl '/' char(string(info.docPage))];
+            end
         end
 
         function info = addInput(info, name, type, description, varargin)

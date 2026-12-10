@@ -348,6 +348,7 @@ outData = genUMTStruct( ...
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Calculate ROI response features from roi UMT event data.');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/calculateResponseFeatures.html');
 
         info.version = '2.0.0';
 

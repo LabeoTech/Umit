@@ -138,6 +138,7 @@ error('spatialGaussFilt:UnsupportedInputType', ...
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Apply a spatial Gaussian filter to image data.');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/spatialGaussFilt.html');
 
         info.version = '1.0.0';
 

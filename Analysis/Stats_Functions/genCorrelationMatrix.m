@@ -144,6 +144,7 @@ end
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Generate ROI correlation matrices from a .dat image time series.');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/genCorrelationMatrix.html');
         info.version = '1.0.0';
 
         info = PipelineManager.addInput(info, 'data', ...

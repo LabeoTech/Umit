@@ -329,6 +329,7 @@ classifiedFiles = unique(classifiedFiles, 'stable');
     function info = localPipelineInfo()
         info = PipelineManager.createPipelineInfo(mfilename, ...
             'Classify raw interlaced IOS binary data into channel .dat files.');
+info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/ImagesClassification.html');
         info.version = '1.0.0';
         info.freshSaveFolderRole = 'acquisition-initializer';
         info.supportsPreflight = true;
