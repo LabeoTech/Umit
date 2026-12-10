@@ -299,21 +299,31 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSpatialGaussFilt 
                 'dimNames', {'Y','X','T'});
             umtFile = fullfile(testCase.SaveFolder, 'input.umt');
             saveData(umtFile, umt);
-            yxFile = fullfile(testCase.SaveFolder, 'yx.dat');
-            saveData(yxFile, rawData(:, :, 1), 'DimNames', {'Y','X'}, 'FrameRateHz', 10);
-            yxeFile = fullfile(testCase.SaveFolder, 'yxe.dat');
-            saveData(yxeFile, rawData(:, :, 1:3), 'DimNames', {'Y','X','E'}, 'FrameRateHz', 10);
 
             testCase.verifyError(@() spatialGaussFilt(umt, testCase.SaveFolder), ...
                 'spatialGaussFilt:UnsupportedInputType');
             testCase.verifyError(@() spatialGaussFilt(umtFile, testCase.SaveFolder), ...
                 'spatialGaussFilt:UnsupportedInputFile');
-            testCase.verifyError(@() spatialGaussFilt(yxFile, testCase.SaveFolder), ...
-                'Umitoolbox:spatialGaussFilt:unsupportedLayout');
-            testCase.verifyError(@() spatialGaussFilt(yxeFile, testCase.SaveFolder), ...
-                'Umitoolbox:spatialGaussFilt:unsupportedLayout');
-            testCase.verifyError(@() spatialGaussFilt(rawData(:, :, 1), testCase.SaveFolder), ...
-                'spatialGaussFilt:InvalidArrayInput');
+        end
+
+        function testAnyLayoutWithYXFirstIsFiltered(testCase)
+            rawData = single(loadData(fullfile(testCase.SaveFolder, 'green.dat')));
+            cases = struct( ...
+                'dims', {{'Y','X'}, {'Y','X','E'}, {'Y','X','F'}}, ...
+                'data', {rawData(:, :, 1), rawData(:, :, 1:3), rawData(:, :, 1:2)});
+            for k = 1:numel(cases)
+                expected = single(testCase.expectedFrames(cases(k).data, 1.5));
+                % array input keeps the size
+                out = spatialGaussFilt(cases(k).data, testCase.SaveFolder, 'Sigma', 1.5);
+                testCase.verifyNumericEquivalent(out, expected);
+                % .dat input keeps the axes
+                inFile = fullfile(testCase.SaveFolder, sprintf('layout%d.dat', k));
+                saveData(inFile, cases(k).data, 'DimNames', cases(k).dims, 'FrameRateHz', 10);
+                outFile = spatialGaussFilt(inFile, testCase.SaveFolder, 'Sigma', 1.5);
+                [outData, outInfo] = loadData(outFile);
+                testCase.verifyEqual(outInfo.dimNames, cases(k).dims);
+                testCase.verifyNumericEquivalent(single(outData), expected);
+            end
         end
     end
 

@@ -16,10 +16,11 @@ function outData = spatialGaussFilt(data, SaveFolder, varargin)
 %            frames, so the recording is never loaded whole; progress is
 %            printed to the command window, one line per step and block
 %
-%   Accepted input forms:
-%       1) Numeric array with dimensions Y x X x T
-%       2) Numeric array with dimensions Y x X x T x E (event-split data)
-%       3) Filename to a .dat file with axes Y-X-T or Y-X-T-E
+%   Accepted input forms (any data whose first two axes are Y and X):
+%       1) Numeric array with dimensions Y x X, Y x X x T, Y x X x T x E,
+%          Y x X x E, Y x X x F, ...
+%       2) Filename to a .dat file with the same layouts (Y-X, Y-X-T,
+%          Y-X-T-E, Y-X-E, Y-X-F, ...)
 %       UMT structs and .umt files are not supported.
 %
 %   Input/output behavior:
@@ -78,11 +79,6 @@ end
 % -------------------------------------------------------------------------
 if isnumeric(data) || islogical(data)
     validateattributes(data, {'numeric','logical'}, {'nonempty'}, mfilename, 'data');
-    if ~(ndims(data) == 3 || ndims(data) == 4)
-        error('spatialGaussFilt:InvalidArrayInput', ...
-            'Numeric input must be YXT or YXTE.');
-    end
-
     if ~isfloat(data)
         % imgaussfilt returns the class of its input: an integer array would
         % be rounded back to integers.
@@ -129,7 +125,7 @@ if ischar(data) || (isstring(data) && isscalar(data))
 end
 
 error('spatialGaussFilt:UnsupportedInputType', ...
-    ['Input "data" must be a YXT or YXTE array or a .dat filename. ' ...
+    ['Input "data" must be an array or a .dat filename with Y and X as first axes. ' ...
      'UMT structs and .umt files are not supported.']);
 
 % =========================================================================
@@ -146,8 +142,8 @@ info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/spatialGaus
             info, ...
             'data', ...
             {'Image','ImageTimeSeries','ProcessedData','UnknownDataType'}, ...
-            ['Input data. Accepted forms: YXT or YXTE array, or a .dat ' ...
-             'filename with axes Y-X-T or Y-X-T-E.'], ...
+            ['Input data. Accepted forms: array or .dat filename whose first two ' ...
+             'axes are Y and X (Y-X, Y-X-T, Y-X-T-E, Y-X-E, Y-X-F...).'], ...
             'kind', 'input', ...
             'position', 1, ...
             'callType', 'positional', ...
@@ -220,7 +216,12 @@ function outFile = iSpatialGaussDatFile(inFile, SaveFolder, sigma, defaultOutput
 
 slabIn = spatialSlabIO('open', inFile);
 cIn = onCleanup(@() spatialSlabIO('close', slabIn));
-assertDatLayout(slabIn.Info, {{'Y','X','T'}, {'Y','X','T','E'}}, 'spatialGaussFilt');
+dimNames = slabIn.Info.dimNames;
+if numel(dimNames) < 2 || ~isequal(dimNames(1:2), {'Y', 'X'})
+    error('Umitoolbox:spatialGaussFilt:unsupportedLayout', ...
+        ['spatialGaussFilt supports .dat files whose first two axes are Y and X; ' ...
+         '"%s" has axes {%s}.'], inFile, strjoin(dimNames, ','));
+end
 Ny = slabIn.Ny;
 Nx = slabIn.Nx;
 Nt = slabIn.nFrames;   % frames across all trailing axes
