@@ -16836,8 +16836,9 @@ classdef PipelineManager < handle
                         else
                             txt = char(ctrl.Value);
                             % Mixed text/numeric spec, e.g. {'all',[0 Inf]}: a
-                            % typed numeric vector such as "[0 1]" or "0, 1"
-                            % must reach the validator as numbers, not text.
+                            % typed number or numeric vector such as "3",
+                            % "[0 1]" or "0, 1" must reach the validator as
+                            % numbers, not text.
                             if iscell(p.allowed) && ~obj.isUnrestrictedAllowedSpec(p.allowed) ...
                                     && any(cellfun(@(x) isnumeric(x) && ~isempty(x), p.allowed)) ...
                                     && ~any(strcmpi(strtrim(txt), cellfun(@char, ...
@@ -16845,7 +16846,7 @@ classdef PipelineManager < handle
                                     'UniformOutput', false)))
                                 tokens = strsplit(strtrim(regexprep(txt, '[\[\],;]', ' ')));
                                 nums = str2double(tokens);
-                                if numel(nums) > 1 && ~any(isnan(nums))
+                                if numel(nums) >= 1 && ~any(isnan(nums))
                                     txt = nums;
                                 end
                             end

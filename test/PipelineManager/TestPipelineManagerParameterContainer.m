@@ -101,7 +101,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerPa
             values = iParameterValues(node);
             testCase.verifyEqual(values.Gain, 4);
             testCase.verifyEqual(values.Mode, 'slow');
-            testCase.verifyEqual(values.Exposure, '2.5');
+            testCase.verifyEqual(values.Exposure, 2.5);
             testCase.verifyTrue(values.Normalize);
             testCase.verifyEqual(sort(values.Bands(:)), {'a'; 'b'});
             testCase.verifyTrue(node.runtime.b_paramsSet);
@@ -125,6 +125,26 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerPa
             node = pm.nodes(strcmp({pm.nodes.name}, tag));
             values = iParameterValues(node);
             testCase.verifyEqual(values.Exposure, [0 1]);
+        end
+
+        function mixedSpecKeepsAllowedTextAndConvertsSingleNumber(testCase)
+            % A typed single number reaches the function as a number, while
+            % an allowed text value such as 'auto' stays text.
+            [pm, tag] = testCase.newPipeline();
+            pm.setParameters(tag, testCase.Panel);
+            panel = testCase.Panel;
+            exposure = findall(panel, 'Type', 'uieditfield');
+            applyBtn = iFindButton(panel, 'Apply');
+
+            exposure.Value = '3';
+            applyBtn.ButtonPushedFcn(applyBtn, []);
+            node = pm.nodes(strcmp({pm.nodes.name}, tag));
+            testCase.verifyEqual(iParameterValues(node).Exposure, 3);
+
+            exposure.Value = 'auto';
+            applyBtn.ButtonPushedFcn(applyBtn, []);
+            node = pm.nodes(strcmp({pm.nodes.name}, tag));
+            testCase.verifyEqual(iParameterValues(node).Exposure, 'auto');
         end
 
         function invalidValueLeavesNodeUnchanged(testCase)

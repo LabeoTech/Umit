@@ -53,6 +53,20 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGetEvents < matla
             testCase.verifyTrue(isfile(fullfile(testCase.TempFolder, 'events.mat')));
         end
 
+        function testNumericTextBaselinePeriodIsAccepted(testCase)
+            % The pipeline GUI passes parameter values as text, so a
+            % numeric baselinePeriod such as '3' must not be rejected.
+            pm = buildPMForScenario(testCase.TempFolder, ...
+                'ImagesClassification', 'auto', ...
+                'RawFolder', testCase.RawFolder);
+            stepTag = pm.addStep('getEvents');
+            pm.setParameterValue(stepTag, 'baselinePeriod', '3');
+            result = pm.executePipeline('PrintSummary', false);
+
+            testCase.verifyEqual(result.status, "completed");
+            testCase.verifyTrue(isfile(fullfile(testCase.TempFolder, 'events.mat')));
+        end
+
         function testImportOverLegacyAcqInfosIsBackedUpAndReplaced(testCase)
             % Like DataViewer's import: ImagesClassification plus getEvents
             % over a SaveFolder whose AcqInfos.mat is old-schema. The fresh
