@@ -42,6 +42,12 @@ nav_order: 3
   </head>
   <body>
     <h2 id="getevents">getEvents</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function reads the raw analog trigger files (<samp>ai_*<samp>.bin</samp></samp>) of the RawFolder, and optionally a condition list file (CSV or Vpixx) in the same folder, and creates an <samp>events.mat</samp> file in the Save Folder. It does not read or change image data. It uses the same detection as the Events Manager tool of DataViewer.</p>
+      <p><strong>Used for.</strong> Add it when later steps need to know when stimuli happened, for example to process the data around each event (such as <a href="./split_data_by_event.html">split_data_by_event</a>, which reads the <samp>events.mat</samp> it creates). It works from the RawFolder, so it is usually placed near the start of a pipeline, next to the import step.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
        Events detection for LabeoTech imaging systems.
@@ -67,22 +73,40 @@ nav_order: 3
             For those using condition lists stored in <samp>.csv</samp> files, it is important to note that the events should be listed in chronological order row-wise. If the file contains headers, the header will be concatenated to the each event ID. <br>For multiple columns, each row will be concatenated resulting in a single unique event name (see examples on  <a href="../tools/events-manager_tool.html">Events Manager tool</a>'s documentation).
         </p>
     </div>
+    <div class="infonote">
+        <p><strong>Note on digital stimulation</strong><br>
+            When the acquisition uses digital stimulation, it is detected automatically and the trigger detection parameters (<samp>StimChannel</samp>, <samp>Threshold</samp>, <samp>TriggerType</samp>, <samp>TriggerPolarity</samp>, <samp>minInterStimTime</samp>, <samp>FilterFreq</samp>) and the condition file parameters are bypassed (a warning is issued). In this case, only <samp>baselinePeriod</samp> is applied, if a number is given.
+        </p>
+    </div>
     <h3 id="output">Output</h3>
     <hr>
     <p>
        This function creates an <samp>events.mat</samp> file containing the events detected in the analog channels of LabeoTech imaging systems and saves it in the save folder alongside the <samp>.dat</samp> files. The <samp>events.mat</samp> file is used by other functions (e.g. <a href="./split_data_by_event.html">split_data_by_event</a>) to process event-triggered imaging datasets.
     </p>
-    
+    <div class="infonote">
+        <p><strong>Note on existing events.mat files</strong><br>
+            If an <samp>events.mat</samp> file already exists in the Save Folder, it is loaded first and the stored settings are used as the starting point. For analog stimulation, the trigger detection is then run again with the parameters given to this function and replaces the triggers, event names and event selection stored in the file, which is then overwritten. For digital stimulation, the stored events are kept and the file is saved again. Besides that:
+        </p>
+        <ul>
+            <li>the baseline period stored in the file is kept when <samp>baselinePeriod</samp> is <b>auto</b>; it is replaced only when a number is given;</li>
+            <li>the condition file type and condition file name stored in the file take precedence over <samp>ConditionFileType</samp> and over <samp>ConditionFileName</samp> set to <b>auto</b>;</li>
+            <li>the raw folder stored in the file is used instead of the one given to the function.</li>
+        </ul>
+    </div>
+
     <h3 id="parameters">Parameters</h3>
     <hr>
     <button title="click to expand" type="button" class="mycollapsible">
       <span class="iconplus"></span>
       <samp><b>StimChannel</b></samp> - Analog channel containing the events<br>
-      <span class="title-desc"><i> 'Internal-main' (default) | other </i></span>
+      <span class="title-desc"><i> 'Internal-main' (default) | 'Internal-Aux' | 'AI1' | 'AI2' | 'AI3' | 'AI4' | 'AI5' | 'AI6' | 'AI7' | 'AI8' </i></span>
     </button>
     <div class="content">
       <p>
-        Name of the analog input channel containing the events. The names can vary depending on the number of available channels on the LabeoTech imaging system. For more details, refer to the product user manual.
+        Name of the analog input channel containing the events. The allowed values are <samp>Internal-main</samp>, <samp>Internal-Aux</samp> and <samp>AI1</samp> to <samp>AI8</samp>. <samp>Internal-main</samp> and <samp>Internal-Aux</samp> are translated by the function to the second and the third analog input channels of the acquisition, respectively (a warning reports the channel name used). The <samp>AI1</samp> to <samp>AI8</samp> channels must exist in the acquisition. The available channels depend on the LabeoTech imaging system. For more details, refer to the product user manual.
+      </p>
+      <p>
+        Several channels can be given. The events detected in each channel are stored as separate event types. If no channel is given, no <samp>events.mat</samp> file is created.
       </p>
     </div>
 
@@ -93,7 +117,7 @@ nav_order: 3
     </button>
     <div class="content">
       <p>
-        Threshold value for detection of events. If set to <b>auto</b>, the threshold will be set as 80% of the maximum signal amplitude. Otherwise, users can set to any numerical value (in volts). 
+        Threshold value for detection of events. If set to <b>auto</b>, the threshold will be set at 80% of the signal span (maximum minus minimum value) above the minimum value of the signal, computed independently for each channel. The automatic detection is aborted with a warning if the signal span is smaller than 0.15 V; in this case, set the threshold manually. Otherwise, users can set to any numerical value (in volts).
       </p>
     </div>
     
@@ -119,33 +143,70 @@ nav_order: 3
     
     <button title="click to expand" type="button" class="mycollapsible">
       <span class="iconplus"></span>
-      <samp><b>minInterStimTime</b></samp> - minimum time between events<br>
-      <span class="title-desc"><i> 2 (default) | positive number </i></span>
+      <samp><b>TriggerPolarity</b></samp> - Event pulse polarity <br>
+      <span class="title-desc"><i> Positive (default) | Negative </i></span>
     </button>
     <div class="content">
       <p>
-        Minimum inter-stimulation time period (in seconds). This parameter mainly is used to put together a block of signal bursts as a single event. Set this parameter to a value smaller than the time between the events and larger than the time between bursts.
+        Direction of the threshold crossing that marks the beginning of an event. With <i>Positive</i> (default), the event begins when the signal crosses the threshold upwards and ends when it crosses the threshold downwards. With <i>Negative</i>, the event begins when the signal crosses the threshold downwards and ends when it crosses the threshold upwards.
+      </p>
+      <div class="infonote">
+        <p><strong>Note</strong><br>
+          If the signal is biphasic (it has meaningful positive and negative excursions), it is rectified (absolute value) before the detection and is always treated as <i>Positive</i>, whatever the value of this parameter.
+        </p>
+      </div>
+    </div>
+
+    <button title="click to expand" type="button" class="mycollapsible">
+      <span class="iconplus"></span>
+      <samp><b>minInterStimTime</b></samp> - minimum time between events<br>
+      <span class="title-desc"><i> 2 (default) | number &ge; 0.5 </i></span>
+    </button>
+    <div class="content">
+      <p>
+        Minimum inter-stimulation time period (in seconds). This parameter mainly is used to put together a block of signal bursts as a single event. Set this parameter to a value smaller than the time between the events and larger than the time between bursts. The minimum allowed value is 0.5 s.
+      </p>
+      <div class="infonote">
+        <p><strong>Note</strong><br>
+          This parameter is used <b>only</b> when the parameter <samp>TriggerType</samp> is set to <i>EdgeSet</i>. Otherwise, it will be ignored.
+        </p>
+      </div>
+    </div>
+
+    <button title="click to expand" type="button" class="mycollapsible">
+      <span class="iconplus"></span>
+      <samp><b>FilterFreq</b></samp> - Low-pass filter cutoff frequency (Hz)<br>
+      <span class="title-desc"><i> 0 (default) | number &ge; 0 </i></span>
+    </button>
+    <div class="content">
+      <p>
+        Cutoff frequency (in Hz) of a low-pass filter (4th order Butterworth, zero-phase) applied to the analog signal before the detection of the events. Set this parameter to <b>0</b> (default) to disable the filtering. The filter is applied only to the signal used for the detection; the analog signal stored in <samp>events.mat</samp> is not filtered. The cutoff frequency must be smaller than the Nyquist frequency (half of the sampling rate of the analog signal), otherwise the function returns an error.
       </p>
     </div>
 
     <button title="click to expand" type="button" class="mycollapsible">
       <span class="iconplus"></span>
       <samp><b>ConditionFileType</b></samp> - condition file extension<br>
-      <span class="title-desc"><i> none (default) | CSV | VPIXX </i></span>
+      <span class="title-desc"><i> none (default) | CSV | Vpixx </i></span>
     </button>
     <div class="content">
       <p>
-        type of file containing the list of conditions. Set to <b>none</b>, if no condition list is provided. Two types are available:
+        type of file containing the list of conditions. Set to <b>none</b> (default), if no condition list is provided. Two types are available:
         <ol>
-            <li><b>CSV</b>: this is the default file format. A <samp>.csv</samp> file should contain the
+            <li><b>CSV</b>: a <samp>.csv</samp> file should contain the
                 condition IDs/names listed in chronological order with each row representing an event.
             </li>
             <li><b>Vpixx</b>: file from Vpixx software (Vpixx Technologies) with extensions
                 <samp>.vpixx</samp>
-                or <samp>.txt.</samp>
+                or <samp>.txt</samp>.
             </li>
         </ol>
       </p>
+      <div class="infonote">
+        <p><strong>Note</strong><br>
+          If specific columns are given in <samp>CSVColNames</samp> and this parameter is not set to <i>CSV</i>, it is changed to <i>CSV</i> and a warning is issued.
+        </p>
+      </div>
     </div>
 
     <button title="click to expand" type="button" class="mycollapsible">
@@ -155,21 +216,35 @@ nav_order: 3
     </button>
     <div class="content">
       <p>
-        Name of the file containing the condition list. If set to <b>auto</b>, the function will try to parse all files with the extension set by the <b><i>ConditionFileType</i></b> parameter and return the first successful execution. Otherwise, type the name of the file to be parsed.
+        Name of the file containing the condition list. If set to <b>auto</b>, the function will try to parse all files with the extension set by the <b><i>ConditionFileType</i></b> parameter and return the first successful execution. Otherwise, type the name of the file to be parsed. A name without a folder is searched in the Raw Folder and, if it has no extension, <samp>.csv</samp> is added for CSV files, and <samp>.vpixx</samp> (or <samp>.txt</samp> if no <samp>.vpixx</samp> file with that name exists) for Vpixx files.
       </p>
     </div>
     
     <button title="click to expand" type="button" class="mycollapsible">
       <span class="iconplus"></span>
-      <samp><b>CSVColNames</b></samp> - Names of colums from CSV file<br>
+      <samp><b>CSVColNames</b></samp> - Names of columns from CSV file<br>
       <span class="title-desc"><i> all (default) | char </i></span>
     </button>
     <div class="content">
       <p>
-        Name of the column(s) in the .CSV file to generate the event name list. IF set to <b>all</b>, all columns will be used. This parameter is ignored for Vpixx files.        
+        Name of the column(s) in the .CSV file to generate the event name list. If set to <b>all</b>, all columns will be used. This parameter is ignored for Vpixx files.        
       </p>
       <p>
-        For multiple columns, type the list of column names separated by a comma (<b>","</b>). <font color="red">CAUTION! Case sensitive!</font> 
+        For multiple columns, type the list of column names separated by a comma (<b>","</b>). <font color="red">CAUTION! Case sensitive!</font>
+      </p>
+    </div>
+
+    <button title="click to expand" type="button" class="mycollapsible">
+      <span class="iconplus"></span>
+      <samp><b>baselinePeriod</b></samp> - Baseline duration before each event (s)<br>
+      <span class="title-desc"><i> auto (default) | positive number </i></span>
+    </button>
+    <div class="content">
+      <p>
+        Duration (in seconds) of the baseline period preceding the onset of each event, stored in <samp>events.mat</samp> and used by other <b><i>umIT</i></b> functions to split the data into event-triggered trials. If set to <b>auto</b>, the baseline is set to 20% of the shortest interval between event onsets. If only one event is detected, it is set to 20% of the analog recording time remaining after the event onset.
+      </p>
+      <p>
+        If a number is given and two or more events are detected, it must be shorter than the shortest interval between event onsets, otherwise the function returns an error.
       </p>
     </div>
 

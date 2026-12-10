@@ -41,6 +41,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="hemocorrection">HemoCorrection</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives a fluorescence image time series (dimensions Y,X,T, or Y,X,T,E when split by events) saved as a <samp>.dat</samp> file, and creates a corrected image time series with the same dimensions, with the effect of blood-volume and blood-oxygenation changes removed. It uses reflectance channels saved in the Save Folder as references. Two methods are available: linear regression and ratiometric.</p>
+      <p><strong>Used for.</strong> Add it when you image a fluorescent indicator and want the signal free of hemodynamic contamination; it is applied to the fluorescence channel, before analyses of the signal. The reference files must be in the Save Folder: continuous Y,X,T <samp>.dat</samp> files <samp>red.dat</samp>, <samp>green.dat</samp> and <samp>yellow.dat</samp> (or the file named in Other). Red, Green and Amber are all on by default, so a missing file stops the step: turn off those you do not have. Ratiometric needs exactly one reference. For event-split data it also needs <samp>events.mat</samp>, with one E slice per event (as made by <a href="./split_data_by_event.html">split_data_by_event</a>); each trial is corrected separately.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Performs hemodynamic correction of the fluorescence signal.
@@ -53,15 +59,19 @@ grand_parent: Functions
     <h3 id="input">Input</h3>
     <hr>
     <p>
-      The fluorescence data, given as a <samp>.dat</samp> file or as a numeric array, with dimensions Y,X,T or, for data split by events, Y,X,T,E. UMT structures and <samp>.umt</samp> files are not supported. The reference reflectance channels are continuous Y,X,T <samp>.dat</samp> files stored in the SaveFolder (<samp>events.mat</samp> must also be there for event-split fluorescence). <samp>AcqInfos.mat</samp> is not read. This function uses one to three files containing reflectance (red, yellow and green) data and applies the hemodynamic correction to the file containing the fluorescence data. The file names must be the following:<br>
+      The fluorescence data, given as a <samp>.dat</samp> file or as a numeric array, with dimensions Y,X,T or, for data split by events, Y,X,T,E. UMT structures and <samp>.umt</samp> files are not supported. The fluorescence file can have any name. The reference reflectance channels are continuous Y,X,T <samp>.dat</samp> files stored in the SaveFolder (<samp>events.mat</samp> must also be there for event-split fluorescence). <samp>AcqInfos.mat</samp> is not read. This function uses one to three files containing reflectance (red, yellow and green) data, or a custom reference file (see <samp>Other</samp>), and applies the hemodynamic correction to the fluorescence data. The reference file names must be the following:<br>
     </p>
     <ul>
-      <li><i>fluo.dat | fluo_475.dat</i>: fluorescence channel</li>
       <li><i>red.dat</i>: red channel</li>
       <li><i>yellow.dat</i>: yellow/amber channel</li>
       <li><i>green.dat</i>: green channel</li>
     </ul>
     <p>The abovementioned files are created using the <a href="./ImagesClassification.html">ImagesClassification</a> function.</p>
+    <div class="warnnote">
+      <p><strong>Switch off the reference channels you do not have</strong><br>
+        <samp>Red</samp>, <samp>Green</samp> and <samp>Amber</samp> are all <b>on</b> by default, and every selected reference file must exist in the SaveFolder. A missing reference file is an error, not skipped: the function stops with <samp>Umitoolbox:HemoCorrection:missingReferenceChannel</samp> (<samp>LinearRegression</samp> on Y,X,T fluorescence) or <samp>Umitoolbox:HemoCorrection:FileNotFound</samp> (<samp>Ratiometric</samp> and event-split fluorescence). Set to <b>false</b> every channel that was not recorded.
+      </p>
+    </div>
     <h3 id="output">Output</h3>
     <hr>
     <p>
@@ -77,7 +87,7 @@ grand_parent: Functions
       </p>
       <h4 id="event-split-fluorescence-y-x-t-e">Event-split fluorescence (Y,X,T,E)</h4>
       <p>
-        Each E slice is a trial that is corrected independently, with its own fluorescence and reference means and its own regression over the trial frames. The E axis must hold one slice per event instance of <samp>events.mat</samp> (as saved by <a href="./split_data_by_event.html">split_data_by_event</a>). The continuous reference channels are cut by the same events: the frame times of every trial are sampled in each reference channel by linear interpolation.
+        Each E slice is a trial that is corrected independently, with its own fluorescence and reference means and its own regression over the trial frames. The SaveFolder must contain <samp>events.mat</samp>, and the E axis must hold one slice per event instance of it (as saved by <a href="./split_data_by_event.html">split_data_by_event</a>); otherwise the function stops with <samp>Umitoolbox:HemoCorrection:EventsNotMatched</samp> (this also happens for aggregated data, whose E axis holds one slice per condition). The continuous reference channels are cut by the same events: the frame times of every trial are sampled in each reference channel by linear interpolation.
       </p>
     </div>
     <h3 id="parameters">Parameters</h3>
@@ -89,7 +99,7 @@ grand_parent: Functions
     </button>
     <div class="content">
       <p>
-        If <b>true</b>, the function includes the <b>Red</b> channel in the hemodynamic correction algorithm.
+        If <b>true</b>, the function includes the <b>Red</b> channel (<samp>red.dat</samp>) in the hemodynamic correction algorithm. The file must exist in the SaveFolder, so set it to <b>false</b> if there is no red channel.
       </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">
@@ -99,7 +109,7 @@ grand_parent: Functions
     </button>
     <div class="content">
       <p>
-        If <b>true</b>, the function includes the <b>Green</b> channel in the hemodynamic correction algorithm.
+        If <b>true</b>, the function includes the <b>Green</b> channel (<samp>green.dat</samp>) in the hemodynamic correction algorithm. The file must exist in the SaveFolder, so set it to <b>false</b> if there is no green channel.
       </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">
@@ -109,7 +119,7 @@ grand_parent: Functions
     </button>
     <div class="content">
       <p>
-        If <b>true</b>, the function includes the <b>Amber</b> channel in the hemodynamic correction algorithm.
+        If <b>true</b>, the function includes the <b>Amber</b> channel (<samp>yellow.dat</samp>) in the hemodynamic correction algorithm. The file must exist in the SaveFolder, so set it to <b>false</b> if there is no yellow/amber channel.
       </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">
@@ -121,6 +131,9 @@ grand_parent: Functions
       <p>
         <b>LinearRegression</b> regresses the fluorescence onto one or more reflectance channels, pixel by pixel. <b>Ratiometric</b> uses a single reference channel.
       </p>
+      <p>
+        <b>Ratiometric</b> needs exactly one selected reference channel (<samp>Red</samp>, <samp>Green</samp>, <samp>Amber</samp> or <samp>Other</samp>). Because <samp>Red</samp>, <samp>Green</samp> and <samp>Amber</samp> are on by default, set all but one to <b>false</b>; otherwise the function stops with <samp>Umitoolbox:HemoCorrection:InvalidInput</samp>. It also works on event-split (Y,X,T,E) fluorescence.
+      </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">
       <span class="iconplus"></span>
@@ -129,7 +142,7 @@ grand_parent: Functions
     </button>
     <div class="content">
       <p>
-        Name of a custom reference channel file to include in the correction.
+        Name of a custom reference channel file to include in the correction. The file is looked up in the SaveFolder (<samp>.dat</samp> is appended if the name has no extension) and, like the other references, must be a continuous Y,X,T <samp>.dat</samp> file.
       </p>
       <p>
         At least one reference channel must be selected (<samp>Red</samp>, <samp>Green</samp>, <samp>Amber</samp> or <samp>Other</samp>). Without one, the function stops with the error <samp>Umitoolbox:HemoCorrection:InvalidInput</samp>; it no longer opens a channel-selection dialog.

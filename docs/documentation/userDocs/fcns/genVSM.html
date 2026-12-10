@@ -41,6 +41,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="genvsm-generate-a-visual-sign-map-and-cortical-area-rois">genVSM - generate a visual sign map and cortical-area ROIs</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives the <samp>.umt</samp> file made by <a href="./genRetinotopyMaps.html">genRetinotopyMaps</a> (azimuth and elevation maps, each Y,X,F) and creates a visual sign map, an image (Y,X) saved as a UMT. The map is then split into connected patches, and each patch is saved as a region of interest (named CtxArea_1, CtxArea_2, ...) in a <samp>.roi</samp> file.</p>
+      <p><strong>Used for.</strong> Use it after <a href="./genRetinotopyMaps.html">genRetinotopyMaps</a>, as a final step, to outline visual cortical areas. It only accepts the <samp>.umt</samp> output of <a href="./genRetinotopyMaps.html">genRetinotopyMaps</a> with both the azimuth and the elevation map (Direction = All). The patch names do not identify anatomical areas. It writes the <samp>.roi</samp> file (<samp>VisualCtxAreas.roi</samp> by default) in the save folder, which can be opened in DataViewer.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Creates a visual sign map from azimuth and elevation maps and writes detected cortical patches to a DataViewer-compatible <samp>.roi</samp> file.
@@ -61,7 +67,7 @@ grand_parent: Functions
         <samp>retinotopyUMT</samp> - Name or path of the <samp>.umt</samp> file written by <a href="genRetinotopyMaps.html"><samp>genRetinotopyMaps</samp></a> (default <samp>retinotopyMaps.umt</samp>); a bare name is also looked up in <samp>SaveFolder</samp>. Only that output is accepted: an image UMT with exactly two entries, <samp>AzimuthMap</samp> and <samp>ElevationMap</samp>, each with dimensions <samp>{'Y','X','F'}</samp> and two slices: amplitude in slice 1 and phase in slice 2. UMT structs in memory, numeric arrays and other files are not supported, and maps created with <samp>Direction</samp> set to <samp>Azimuth_only</samp> or <samp>Elevation_only</samp> cannot be used.
       </li>
       <li>
-        <samp>SaveFolder</samp> - Folder used to resolve input masks and save the generated ROI file.
+        <samp>SaveFolder</samp> - Folder used to resolve a bare input filename and input masks, and to save the generated ROI file.
       </li>
     </ul>
 
@@ -96,7 +102,7 @@ grand_parent: Functions
     </button>
     <div class="content">
       <p>
-        Standard deviation of the Gaussian spatial filter, in pixels, applied to the azimuth and elevation phase maps before calculating the VSM. Set to <samp>0</samp> to skip filtering.
+        Standard deviation of the Gaussian spatial filter, in pixels, applied to the azimuth and elevation phase maps before calculating the VSM. Phase maps in radians (all values between 0 and 2&pi;) are filtered through their complex exponential, so the smoothing is correct across the 0/2&pi; wrap; maps rescaled to visual angle in degrees are filtered directly. Set to <samp>0</samp> to skip filtering.
       </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">
@@ -126,7 +132,7 @@ grand_parent: Functions
     </button>
     <div class="content">
       <p>
-        Set to <b>true</b> to use a logical mask stored in a variable named <samp>logical_mask</samp> in a <samp>.mat</samp> file. The mask excludes non-pertinent areas of the visual sign map before segmentation.
+        Set to <b>true</b> to use a logical mask stored in a variable named <samp>logical_mask</samp> in a <samp>.mat</samp> file. The mask excludes non-pertinent areas of the visual sign map before segmentation. The mask must have the same size as the visual sign map.
       </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">

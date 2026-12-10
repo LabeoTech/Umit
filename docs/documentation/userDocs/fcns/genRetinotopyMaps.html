@@ -41,6 +41,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="genretinotopymaps">genRetinotopyMaps</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives a continuous image time series (Y,X,T) saved as a <samp>.dat</samp> file, recorded while a periodic visual stimulus moved across the screen, and creates a UMT with azimuth and elevation maps, each with dimensions Y,X,F (F = amplitude and phase). For each pixel it gives the strength (amplitude) and the position in the visual field it prefers (phase), taken from the Fourier transform at the stimulation frequency.</p>
+      <p><strong>Used for.</strong> Use it as the step that makes the maps from a retinotopic mapping recording. It accepts only a continuous image time series and does not need <a href="./split_data_by_event.html">split_data_by_event</a>, but it needs an <samp>events.mat</samp> in the save folder with the start and end of each stimulus sweep and its direction (0, 90, 180, 270). The maps can then feed <a href="./genVSM.html">genVSM</a> to build a visual sign map. Giving the screen size and viewing distance converts phase to degrees of visual angle.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Creates azimuth and elevation maps from retinotopic mapping recordings.
@@ -56,7 +62,10 @@ grand_parent: Functions
       This function accepts only continuous image time series with dimensions Y, X and T, stored in a <samp>.dat</samp> file. UMT structs and <samp>.umt</samp> files are not supported. When called directly from MATLAB, a numeric Y x X x T array is also accepted; in that case the frame rate must be given explicitly with the <samp>FrameRateHz</samp> parameter.
     </p>
     <p>
-      The input data must contain the cortical responses to at least <b>two</b> opposite directions in order to calculate either the azimuth or elevation maps. The directions of the visual stimuli are encoded in degrees where the cardinal directions left-right, bottom-up, right-left and top-down correspond to 0&deg;, 90&deg;, 180&deg; and 270&deg;, respectively. This information should be stored in an <samp>events.mat</samp> file located in the Save Folder (it must contain <samp>eventID</samp>, <samp>timestamps</samp>, <samp>state</samp> and <samp>eventNameList</samp>). If the events use generic names instead of the standard direction labels, the function standardizes them according to the <samp>Direction</samp> parameter in memory (without modifying the file on disk) and issues a warning.
+      The input data must contain the cortical responses to <b>two</b> opposite directions in order to calculate either the azimuth or elevation maps; the directions that <samp>events.mat</samp> must contain depend on the <samp>Direction</samp> parameter (all four by default). The directions of the visual stimuli are encoded in degrees where the cardinal directions left-right, bottom-up, right-left and top-down correspond to 0&deg;, 90&deg;, 180&deg; and 270&deg;, respectively. This information should be stored in an <samp>events.mat</samp> file located in the Save Folder (it must contain <samp>eventID</samp>, <samp>timestamps</samp>, <samp>state</samp> and <samp>eventNameList</samp>). If the events use generic names instead of the standard direction labels, the function standardizes them according to the <samp>Direction</samp> parameter in memory (without modifying the file on disk) and issues a warning.
+    </p>
+    <p>
+      Sweeps marked as ignored in <samp>events.mat</samp> are left out of the maps (and of the sweep count used to select the first harmonic). If all the sweeps of a direction are ignored, the amplitude and phase maps of that direction are filled with NaN.
     </p>
     <p>
       For <samp>.dat</samp> input, the Fourier transform is computed in blocks of image columns, so the recording is never loaded whole into memory. Only the final Y x X amplitude and phase maps are kept in memory.
@@ -104,7 +113,7 @@ grand_parent: Functions
       <li>ElevationMap</li>
     </ul>
     <p>
-      Each entry has dimensions <samp>{'Y','X','F'}</samp>, where F has two slices: amplitude (first) and phase (second). Only the entries of the selected <samp>Direction</samp> are created. See <a href="../other/umt-files-organization.html">Organization of .umt files</a> for the file format. The output can be used directly by <a href="genVSM.html"><samp>genVSM</samp></a>. If the phase map is not rescaled to visual angle, the phase values will range between 0 and 2&pi;. If the screen sizes and visual distance are provided, the ouput will be rescaled to match the visual angle in degrees (see below for the necessary criteria). In this case, the visual angle origin (0,0) will be placed at the center of the screen.
+      Each entry has dimensions <samp>{'Y','X','F'}</samp>, where F has two slices: amplitude (first) and phase (second). Only the entries of the selected <samp>Direction</samp> are created. See <a href="../other/umt-files-organization.html">Organization of .umt files</a> for the file format. The output of <samp>Direction</samp> = <samp>All</samp> can be used directly by <a href="genVSM.html"><samp>genVSM</samp></a>; a single-map output cannot (see <samp>Direction</samp> below). If the phase map is not rescaled to visual angle, the phase values will range between 0 and 2&pi;. If the screen sizes and visual distance are provided, the ouput will be rescaled to match the visual angle in degrees (see below for the necessary criteria). In this case, the visual angle origin (0,0) will be placed at the center of the screen.
     </p>
     <button title="click to expand" type="button" class="mycollapsible">
       <span class="iconplus"></span>
@@ -132,6 +141,11 @@ grand_parent: Functions
       <p>
         Selects which maps are created. <i>All</i> creates both the azimuth and elevation maps, while <i>Azimuth_only</i> and <i>Elevation_only</i> create only the corresponding map. The number of stimulus sweeps, which is used to select the first harmonic, is derived automatically from the events in <samp>events.mat</samp>; it is not a parameter.
       </p>
+      <div class="warnnote">
+        <p><strong>Warning</strong><br>
+          With <i>Azimuth_only</i> or <i>Elevation_only</i> the output contains a single map, and <a href="genVSM.html"><samp>genVSM</samp></a> cannot use it: <samp>genVSM</samp> needs both the <samp>AzimuthMap</samp> and the <samp>ElevationMap</samp> entries.
+        </p>
+      </div>
     </div>
 
     <button title="click to expand" type="button" class="mycollapsible">

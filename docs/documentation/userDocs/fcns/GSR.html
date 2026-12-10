@@ -42,6 +42,12 @@ nav_order: 1
   </head>
   <body>
     <h2 id="gsr-global-signal-regression">GSR - Global Signal Regression</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives image time series (dimensions Y,X,T) or image time series split by events (Y,X,T,E), as a <samp>.dat</samp> file (or an array when called from MATLAB), and creates data of the same type and dimensions without the global signal. It averages all pixels (or only those inside the mask) at each time point and subtracts that global signal from every pixel. For event-split data, each trial (each E slice) is treated as a separate recording.</p>
+      <p><strong>Used for.</strong> Use it to remove fluctuations shared by the whole image, such as those that may come from breathing or heartbeat rather than from the brain. It is a cleaning step on the time series. It does not need <a href="./split_data_by_event.html">split_data_by_event</a> or <samp>events.mat</samp>, but it also accepts data already split by events.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Removes global variance from imaging data.

@@ -42,6 +42,12 @@ nav_order: 6
   </head>
   <body>
     <h2 id="normalizezscore-z-score-normalization">normalizeZScore - Z-score normalization</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives image time series (Y,X,T) or image time series split by events (Y,X,T,E) as a <samp>.dat</samp> file (or an array from MATLAB) and creates data of the same dimensions in which each pixel's time course is converted to z-scores: its average over time is subtracted and the result divided by its standard deviation over time (mean zero, standard deviation one). For event-split data, each trial (E slice) is normalized on its own.</p>
+      <p><strong>Used for.</strong> Use it to put pixels on the same scale in units of their own variability. Unlike the baseline and low-pass normalizations, it does not use a baseline period or a filter, and it has no parameters. It does not need <samp>events.mat</samp> or <a href="./split_data_by_event.html">split_data_by_event</a>, but it accepts event-split data (all trials are normalized, ignored ones included).</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Normalizes the image time series as <b>z-scores</b>.

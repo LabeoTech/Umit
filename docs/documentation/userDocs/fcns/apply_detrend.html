@@ -41,6 +41,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="apply-detrend-linear-detrending">apply_detrend - Linear detrending</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives an image time series (dimensions Y,X,T) or an image time series split by events (Y,X,T,E) saved as a <samp>.dat</samp> file, and creates detrended data with the same dimensions. It removes a slow linear drift from every pixel over time: it estimates the level at the start and at the end, draws a straight line between them and subtracts it, keeping the starting level.</p>
+      <p><strong>Used for.</strong> Add it when the signal slowly rises or falls during the recording and you want to flatten that drift before further analysis. For data split by events, each trial (each E slice) is detrended on its own. The start and end levels come from the first and last frames; if <samp>events.mat</samp> exists in the folder and defines a baseline period, that period sets how many frames are used, otherwise 7.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Removes linear trends of image time series.

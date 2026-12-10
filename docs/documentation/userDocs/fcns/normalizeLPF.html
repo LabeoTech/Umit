@@ -42,6 +42,12 @@ nav_order: 5
   </head>
   <body>
     <h2 id="normalizelpf-normalize-by-low-pass-filter">normalizeLPF - Normalize by Low-pass filter</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives image time series (Y,X,T) or image time series split by events (Y,X,T,E) as a single-precision <samp>.dat</samp> file (or an array from MATLAB) and creates data of the same dimensions. It filters each pixel over time with two low-pass filters (a slow one that estimates the baseline and a faster one that keeps the signal). The two results are divided to give a relative change, or subtracted if Normalize is off. Event-split data are filtered trial by trial.</p>
+      <p><strong>Used for.</strong> Use it to normalize raw intensities into relative changes: the baseline follows the data instead of being a fixed period, and fast noise is removed. It does not need <samp>events.mat</samp>, and it accepts event-split data (E axis kept, each trial filtered on its own) but does not require splitting. Do not use it on zero-centered data when Normalize is on.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Normalizes image time series using low-pass filter

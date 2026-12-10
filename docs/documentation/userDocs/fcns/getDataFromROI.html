@@ -42,6 +42,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="getdatafromroi">getDataFromROI</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives images that have Y and X axes (<samp>.dat</samp> file with dimensions Y,X; Y,X,T; Y,X,E; Y,X,F or Y,X,T,E, or an image UMT or <samp>.umt</samp> file with the same layouts) and creates a UMT of kind ROI with one signal per region of interest (ROI) of your ROI file: the pixels inside each ROI are reduced with the mean by default (or max, min, median, mode, sum, std, or none to keep every pixel). The result has the ROI axis plus the other axes of the input (for example ROI,T or ROI,T,E), saved as <samp>ROI_data.umt</samp>.</p>
+      <p><strong>Used for.</strong> Add it to move from images to ROI signals, before analyses that work on ROI data such as <a href="./calculateResponseFeatures.html">calculateResponseFeatures</a>. It needs an ROI file in the folder (<samp>myROI.roi</samp> unless you choose another) with the same image size as the data. Data split by events keep their E axis (one signal per ROI and event); for an event-split <samp>.dat</samp> file it reads the events in the <samp>events.mat</samp> of the folder.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Extracts data from ROIs.

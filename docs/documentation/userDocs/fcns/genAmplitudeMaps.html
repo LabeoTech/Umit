@@ -8,7 +8,13 @@ grand_parent: Functions
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><style>
 .mycollapsible{background-color:#eee;color:#000;cursor:pointer;padding:18px;width:100%;border:0;text-align:left;font-size:15px;margin-bottom:10px}.mycollapsible:hover{background-color:#888}.content{padding:0 18px;display:none;overflow:hidden;background:#fff;border:1px solid #000;margin-bottom:10px}
 </style><title>genAmplitudeMaps</title></head><body>
-<h2 id="genamplitudemaps">genAmplitudeMaps</h2><hr><p>Calculate one response-minus-baseline image for each event condition.</p>
+<h2 id="genamplitudemaps">genAmplitudeMaps</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives an image time series split by events (dimensions Y,X,T,E) saved as a <samp>.dat</samp> file and creates a <samp>.dat</samp> file with one amplitude image per event condition (dimensions Y,X,E, where E is the condition). Each amplitude is a baseline value (before the stimulus) subtracted from a response value, each summarized over time with mean, median, minimum or maximum. The trials of a condition are pooled, ignored ones excluded.</p>
+      <p><strong>Used for.</strong> Add it as a later step to get response amplitude maps. It accepts only image time series split by events (Y,X,T,E): continuous Y,X,T data must go through <a href="./split_data_by_event.html">split_data_by_event</a> first. It needs the <samp>events.mat</samp> of the folder to match each E slice to its condition and to get the baseline period.</p>
+    </div>
+    <!-- umit-summary:end --><hr><p>Calculate one response-minus-baseline image for each event condition.</p>
 <h3 id="description">Description</h3><hr>
 <p>For every condition, the function aggregates baseline samples and response samples, subtracts the baseline map from the response map, and aggregates repetitions. The file is streamed in X slabs and only the baseline and response frames of each trial are read, so the data are never loaded whole (Low-RAM mode is always on).</p>
 <h3 id="input">Input</h3><hr>

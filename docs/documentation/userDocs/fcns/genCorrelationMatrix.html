@@ -41,6 +41,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="gencorrelationmatrix">genCorrelationMatrix</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives a continuous image time series (dimensions Y,X,T) saved as a <samp>.dat</samp> file and creates a UMT of kind ROI with a table (dimensions ROI,ROI) of correlations between the signals of every pair of regions of interest (ROIs) of your ROI file, saved as <samp>corrMatrix.umt</samp>. Optionally it also saves a seed-pixel correlation map for each ROI as an image UMT (one Y,X image per ROI, <samp>corrMatrix_SPCMaps.umt</samp>).</p>
+      <p><strong>Used for.</strong> Add it as a final step to see how the ROIs relate to each other over time. It accepts only continuous image time series (Y,X,T). It needs an ROI file in the folder (<samp>myROI.roi</samp> unless you choose another) with the same image size as the data.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Generate correlation matrix from image time series.
@@ -128,19 +134,19 @@ grand_parent: Functions
     </div>
     <button title="click to expand" type="button" class="mycollapsible">
       <span class="iconplus"></span>
-      <samp><b>b_genSPCMaps</b></samp> - Create SCPMaps<br>
+      <samp><b>b_genSPCMaps</b></samp> - Create SPC maps<br>
       <span class="title-desc"><i> true | false (default) </i></span>
     </button>
     <div class="content">
       <p>
-        Set this parameter to <b>True</b> to create a file containing the Seed Pixel Correlation Maps for each ROI. The maps are created using the centroid pixel of the <i>source</i> ROI as seed. The maps are stored in an image <samp>.umt</samp> file named <samp>corrMatrix_SPCMaps.umt</samp> in the Save Folder, with one Y-X entry per ROI.
+        Set this parameter to <b>True</b> to create a file containing the Seed Pixel Correlation (SPC) Maps for each ROI. The seed of each map is the centroid pixel of the ROI, and each map holds the Pearson's correlation between the time series of the seed and the time series of every pixel of the image. The maps are stored in an image <samp>.umt</samp> file named <samp>corrMatrix_SPCMaps.umt</samp> in the Save Folder, with one Y-X entry per ROI (named after the ROI).
       </p>
       <p>
-        The SPC maps (4 &times; Y &times; X &times; number of ROIs bytes) are kept in memory until they are saved.
+        The SPC maps (4 &times; Y &times; X &times; number of ROIs bytes) are kept in memory until they are saved. When this parameter is <b>True</b>, the whole image is read, even if the <samp>centroid_vs_centroid</samp> algorithm is used.
       </p>
       <div class="infonote">
         <p><strong>Note</strong><br>
-          This parameter is taken into account <b>only</b> when the correlation algorithm is set to <samp>centroid_vs_centroid</samp> or <samp>centroid_vs_agg</samp>. Thus, the SPCMaps are not create when the algorithm <samp>avg_vs_avg</samp> is used.
+          The SPC maps are created for every correlation algorithm (<samp>centroid_vs_centroid</samp>, <samp>centroid_vs_agg</samp> and <samp>avg_vs_avg</samp>) and do not depend on it: the seeds are always the ROI centroid pixels.
         </p>
       </div>
     </div>

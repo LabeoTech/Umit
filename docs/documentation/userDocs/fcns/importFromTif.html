@@ -42,6 +42,12 @@ nav_order: 2
   </head>
   <body>
     <h2 id="importfromtif">importFromTif</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function reads multi-frame TIFF files of the RawFolder, each an image time series (dimensions Y,X,T) of one channel, as listed in the <samp>info.json</samp> file of that folder. It creates one image time series <samp>.dat</samp> file (Y,X,T, single precision) per channel in the Save Folder, plus an <samp>AcqInfos.mat</samp> file. Optional spatial and temporal binning make the images smaller and reduce the number of frames.</p>
+      <p><strong>Used for.</strong> Usually the first step when the data are TIFF files instead of raw LabeoTech files; no earlier step is needed. All channels of a recording are imported together and must have the same frame size, number of frames, frame rate and exposure. Importing into a Save Folder that already holds an import deletes the files derived from it (zipped first by default).</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Imports imaging data from .TIF files.

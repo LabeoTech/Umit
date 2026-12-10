@@ -43,6 +43,12 @@ nav_order: 4
   </head>
   <body>
     <h2 id="normalizebsln-normalize-by-baseline">normalizeBSLN - Normalize by baseline</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives image time series (Y,X,T) or image time series split by events (Y,X,T,E) as a <samp>.dat</samp> file (or a single-precision array from MATLAB) and creates data of the same dimensions in single precision. Each pixel is expressed as its relative change from a baseline: the median of the first frames of the recording (first 20% by default) or, for event-split data, of each trial before the event. The result is the signal minus the baseline, divided by the baseline.</p>
+      <p><strong>Used for.</strong> Use it on raw intensities to turn them into relative changes. For event-split data (run <a href="./split_data_by_event.html">split_data_by_event</a> first) each trial is normalized on its own, using the pre-event baseline period stored in <samp>events.mat</samp>. Do not use it on data that are already zero-centered (for example z-scored).</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Normalizes image time series or image time series split by events using a baseline time period.

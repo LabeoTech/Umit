@@ -41,6 +41,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="split-data-by-event-split-data-by-trials">split_data_by_event - Split data by trials</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives a continuous recording with a time axis, either an image time series (dimensions Y,X,T) saved as a <samp>.dat</samp> file or UMT data with one entry ending in T (for example ROI,T), and creates the same data split by events: an E axis with one slice (trial) per event of the <samp>events.mat</samp> of the folder is added after T (Y,X,T,E as <samp>.dat</samp>; Y,X,T,E or ROI,T,E as UMT). Every event is kept, including ones you removed in the Events Manager, which are only excluded later in processing and display.</p>
+      <p><strong>Used for.</strong> Add it before any step that works trial by trial, such as detrending per trial or amplitude maps. It needs events defined for the folder (<samp>events.mat</samp>) and continuous data, so run it after steps that need the whole recording. All trials are cropped to the shortest one.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Rearranges an image time series by trials.

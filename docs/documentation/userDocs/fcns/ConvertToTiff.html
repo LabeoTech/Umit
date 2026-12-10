@@ -42,6 +42,12 @@ nav_order: 4
   </head>
   <body>
     <h2 id="converttotiff">ConvertToTiff</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives an image <samp>.dat</samp> file (an image Y,X, an image time series Y,X,T, or an image time series split by events Y,X,T,E) and exports it to multi-frame TIFF files in the Save Folder, with one page per frame. Data split by events produce one TIFF file per trial, plus a small text file listing the files, conditions and repetitions. The values are written as 32-bit floating-point numbers.</p>
+      <p><strong>Used for.</strong> Add it to open umIT results in other image software or to share them. For data split by events, the trial labels come from the <samp>events.mat</samp> of the folder; without it the trials are labeled as repetitions of one condition. It only creates new <samp>img_*<samp>.tif</samp></samp> files and does not change the <samp>.dat</samp> file.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Exports imaging data to .TIF files.

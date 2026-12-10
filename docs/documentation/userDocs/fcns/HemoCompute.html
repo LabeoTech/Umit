@@ -42,6 +42,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="hemocompute">HemoCompute</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives image time series (dimensions Y,X,T) of two or three intrinsic imaging wavelengths (red, green, yellow) saved as <samp>.dat</samp> files, and creates two image time series (Y,X,T) with relative concentration changes of oxygenated (HbO) and deoxygenated (HbR) hemoglobin, saved as <samp>HbO.dat</samp> and <samp>HbR.dat</samp>. It uses the optics of the rig bound to the folder.</p>
+      <p><strong>Used for.</strong> Add it to get relative changes in hemoglobin concentration from intrinsic optical imaging. It needs <samp>AcqInfos.mat</samp>, the selected channel files and a rig bound to the folder, or it stops with an error. It works on the continuous recording, so run it before <a href="./split_data_by_event.html">split_data_by_event</a> and split HbO and HbR afterwards.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Calculates HbO and HbR from reflectance signals.

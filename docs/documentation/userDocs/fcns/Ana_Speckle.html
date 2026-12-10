@@ -41,6 +41,12 @@ grand_parent: Functions
   </head>
   <body>
     <h2 id="ana-speckle">Ana_Speckle</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives raw laser speckle contrast imaging data as an image time series (dimensions Y,X,T) saved as a <samp>.dat</samp> file and creates a blood-flow image time series (dimensions Y,X,T, one flow frame for each input frame) in arbitrary units. It needs the frame rate and the speckle exposure time of the recording, which it reads from the file header.</p>
+      <p><strong>Used for.</strong> Add it to turn a speckle recording into blood-flow images. It accepts only image time series (Y,X,T) and does not need <samp>events.mat</samp>. It usually comes first in a speckle pipeline, before further analysis of the flow.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Calculates the blood flow from the Laser Contrast Speckle Imaging (LSCI) data.

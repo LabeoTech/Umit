@@ -42,6 +42,12 @@ nav_order: 2
   </head>
   <body>
     <h2 id="apply-aggregate-function">apply_aggregate_function</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives a <samp>.dat</samp> file (Y,X,T, Y,X,T,E or Y,X,E) or an image UMT with a single entry (as a <samp>.umt</samp> file) and collapses it along time (T) or events (E) with one summary measure: mean, median, max, min, sum or standard deviation. Aggregating over time removes the T axis (Y,X,T gives Y,X; Y,X,T,E gives Y,X,E, each trial on its own). Aggregating over events gives one slice per condition. The output has the same type as the input (<samp>.dat</samp> or UMT).</p>
+      <p><strong>Used for.</strong> Usually an intermediate step that reduces the data, for example the mean over events of response maps to get an average event-triggered map. For <samp>.dat</samp> input, aggregating along E needs the <samp>events.mat</samp> of the save folder; a continuous Y,X,T file is split by the events itself (like <a href="./split_data_by_event.html">split_data_by_event</a>) and gives Y,X,T,E.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
       Applies an aggregate function ('mean', 'max', 'min', 'median', 'sum', 'std') to the T or E dimension of the data.

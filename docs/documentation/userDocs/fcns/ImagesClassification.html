@@ -21,6 +21,12 @@ nav_order: 1
   </head>
   <body>
     <h2 id="imagesclassification">ImagesClassification</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function reads the raw acquisition folder of a LabeoTech imaging system (<samp>img_xxxx.bin</samp> files and <samp>info.txt</samp>) and creates one image time series <samp>.dat</samp> file (dimensions Y,X,T, single precision) for each illumination channel (for example red, green, speckle or fluorescence), plus an <samp>AcqInfos.mat</samp> file describing the acquisition. Optional spatial and temporal binning make the images smaller and reduce the number of frames.</p>
+      <p><strong>Used for.</strong> Usually the first step when starting from raw LabeoTech data; no earlier step is needed. Importing into a Save Folder that already holds an import deletes the files derived from the previous data (zipped first by default) and resets the rig information recorded for the folder. Stimulation triggers are not imported here: use <a href="./getEvents.html">getEvents</a>.</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>Imports raw imaging data acquired with the <a href="http://www.labeotech.com">LabeoTech</a>'s optical imaging systems.</p>
     <h3 id="description">Description</h3>

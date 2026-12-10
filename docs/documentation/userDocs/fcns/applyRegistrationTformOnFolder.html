@@ -9,7 +9,13 @@ nav_order: 2
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><style>
 .mycollapsible{background-color:#eee;color:#000;cursor:pointer;padding:18px;width:100%;border:0;text-align:left;font-size:15px;margin-bottom:10px}.mycollapsible:hover{background-color:#888}.content{padding:0 18px;display:none;overflow:hidden;background:#fff;border:1px solid #000;margin-bottom:10px}
 </style><title>applyRegistrationTformOnFolder</title></head><body>
-<h2 id="applyregistrationtformonfolder">applyRegistrationTformOnFolder</h2><hr>
+<h2 id="applyregistrationtformonfolder">applyRegistrationTformOnFolder</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function works on the Save Folder. It reads the alignment transform stored in <samp>DataParams.mat</samp> by <a href="./createRegistrationTform.html">createRegistrationTform</a> and applies it to every image of the folder (all <samp>.dat</samp> files whose first two axes are Y,X, which includes image time series and image time series split by events, and image <samp>.umt</samp> files), and to its ROI files, mask and view, so that the images match the reference image. The files are rewritten in place.</p>
+      <p><strong>Used for.</strong> Run it after <a href="./createRegistrationTform.html">createRegistrationTform</a>, once you have checked its quality-control image. It rewrites the image files with no backup, and a folder can be aligned only once: a new alignment needs a fresh import of the raw data. A <samp>.dat</samp> whose first two axes are not Y,X stops the operation before anything is changed. By default it asks for confirmation before applying.</p>
+    </div>
+    <!-- umit-summary:end --><hr>
 <p>Apply the registration transform stored in a Save Folder (by <a href="createRegistrationTform.html"><samp>createRegistrationTform</samp></a>) to all image data in that folder.</p>
 <div class="warnnote"><p><strong>Destructive and done only once</strong><br>This function rewrites every image <samp>.dat</samp> and image <samp>.umt</samp> file. Interpolation and pixels moved outside the frame cannot be recovered, and no backup copy is made. A folder can be aligned only once: afterwards estimate and apply are refused (<samp>Umitoolbox:ImageRegistration:alreadyAligned</samp>), and only a <a href="ImagesClassification.html#fresh-import">fresh import</a> of the raw data allows a new alignment. Keep a copy of the folder if you may need the unaligned data, and inspect the quality-control image before continuing.</p></div>
 <h3 id="description">Description</h3><hr>

@@ -47,6 +47,12 @@ grand_parent: Functions
 
 <body>
     <h2 id="calculateresponsefeatures">calculateResponseFeatures</h2>
+    <!-- umit-summary:begin (what it is / used for; edit here) -->
+    <div class="fn-summary">
+      <p><strong>What it is.</strong> This function receives ROI data split by events, saved as a <samp>.umt</samp> file (a UMT of kind ROI with dimensions ROI,T,E), and creates a ROI UMT of dimensions ROI,Measure,E. For each ROI and each event it measures features of the response: peak amplitude and latency, average amplitude and area under the curve in the response window, and the amplitude and latency of its onset (when the signal first rises above the baseline noise level). Saved as <samp>RespFeatures.umt</samp>.</p>
+      <p><strong>Used for.</strong> Add it as a final step to quantify responses of your ROIs. It accepts only that ROI UMT file, not images or <samp>.dat</samp> files, and each E slice (one event) is analyzed separately. It must run after <a href="./split_data_by_event.html">split_data_by_event</a> and then <a href="./getDataFromROI.html">getDataFromROI</a> (any SpatialAggFcn except none), which also carries the baseline period and frame rate it needs. If the E slices are already condition averages, only four features are given (no onset).</p>
+    </div>
+    <!-- umit-summary:end -->
     <hr>
     <p>
         Calculates the amplitude and latencies from ROI event-triggered data.
@@ -95,8 +101,13 @@ grand_parent: Functions
         <li><samp>calculateResponseFeatures</samp> reads that <samp>.umt</samp> file, uses the baseline period and frame rate to convert the baseline and response windows from seconds to frames and calculates the requested features.</li>
     </ol>
     <p>
-        The final input must be a <samp>.umt</samp> file holding a <samp>kind='roi'</samp> UMT with entry dimensions <samp>{'ROI','T','E'}</samp>, top-level <samp>eventInfo.eventAxisMode='instances'</samp> and <samp>eventInfo.baselinePeriod</samp>, and <samp>entry.meta.FrameRateHz</samp>. The function cannot derive or accept substitutes for missing event metadata.
+        The final input must be a <samp>.umt</samp> file holding a <samp>kind='roi'</samp> UMT with entry dimensions <samp>{'ROI','T','E'}</samp>, top-level <samp>eventInfo.eventAxisMode</samp> equal to <samp>'instances'</samp> or <samp>'aggregated_repetitions'</samp> and <samp>eventInfo.baselinePeriod</samp>, and <samp>entry.meta.FrameRateHz</samp>. The function cannot derive or accept substitutes for missing event metadata.
     </p>
+    <div class="infonote">
+        <p><strong>Aggregated events (<samp>eventAxisMode='aggregated_repetitions'</samp>)</strong><br>
+            The usual input has <samp>eventAxisMode='instances'</samp>. The function also accepts <samp>'aggregated_repetitions'</samp>, where each E slice is a repetition average (for example after <samp>apply_aggregate_function</samp>). In that case no baseline standard deviation across repetitions exists, so only four features are produced: <samp>PeakAmplitude</samp>, <samp>PeakLatency</samp>, <samp>TimeWindowAverageAmplitude</samp> and <samp>AUCamplitude</samp>. <samp>OnsetAmplitude</samp> and <samp>OnsetLatency</samp> are omitted, <samp>STD_threshold</samp> is ignored, and <samp>PeakLatency</samp> is reported for every ROI, not only for those that cross a response threshold (it is then the position of the largest value in the time window, even if the trace shows no real response). The function issues the warnings <samp>Umitoolbox:calculateResponseFeatures:aggregatedNoOnset</samp> and <samp>Umitoolbox:calculateResponseFeatures:aggregatedPeakLatencyNotGated</samp>, plus <samp>Umitoolbox:calculateResponseFeatures:STDThresholdIgnored</samp> if <samp>STD_threshold</samp> was set.
+        </p>
+    </div>
     <div class="infonote">
         <p><strong>Alternative event-splitting producers</strong><br>
             <samp>split_data_by_event</samp> is the usual producer, not a hard dependency. Any producer of valid event-split image data (a <samp>.dat</samp> file with a matching <samp>events.mat</samp>, or an image UMT with the required metadata) can start the chain. <samp>getDataFromROI</samp> also accepts continuous image data, but it cannot create event metadata that is absent from its input.
@@ -113,7 +124,7 @@ grand_parent: Functions
     <h3 id="output">Output</h3>
     <hr>
     <p>
-        The output is a ROI UMT, saved as a <samp>.umt</samp> file (default name <samp>RespFeatures.umt</samp>), containing the response features stated in the description, with dimensions <samp>{'ROI','Measure','E'}</samp>. Each E slice is one event instance and is analyzed independently; repetitions are not averaged by this function.
+        The output is a ROI UMT, saved as a <samp>.umt</samp> file (default name <samp>RespFeatures.umt</samp>), containing the response features stated in the description, with dimensions <samp>{'ROI','Measure','E'}</samp>. The Measure labels are <samp>PeakAmplitude</samp>, <samp>PeakLatency</samp>, <samp>TimeWindowAverageAmplitude</samp>, <samp>AUCamplitude</samp>, <samp>OnsetAmplitude</samp> and <samp>OnsetLatency</samp>; with aggregated input, the last two are not present (see the note above). Each E slice of the input is analyzed independently and keeps its place on the E axis; repetitions are not averaged by this function.
     </p>
     <p>
         For additional details on the data structure of the output file, please click <a href="../other/umt-files-organization.html">here</a>. To load and use it in MATLAB, see <a href="../other/umt-files-organization.html#reading-and-using-umt-files-in-matlab">Reading and using .umt files in MATLAB</a>.
@@ -128,7 +139,7 @@ grand_parent: Functions
     <div class="content">
         <p>
             Multiplication factor for the standard deviation of the pre-event period. This value is used as a threshold to calculate the response onset parameter. 
-            If the responses do not cross this threshold, the onset data will return as <samp>NaN</samp>.
+            If the responses do not cross this threshold, the onset data will return as <samp>NaN</samp>. It is ignored (with a warning, if set) for aggregated input, which has no onset features.
         </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">

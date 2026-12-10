@@ -25,6 +25,20 @@
   border-left: 6px solid #fbfb30;
 }
 
+// Summary box at the top of a function page (what it is / what it is used for).
+// Semi-transparent gray, so it reads in the light and the dark scheme.
+.fn-summary {
+  margin: 0.75rem 0 1.25rem;
+  padding: 0.25rem 1rem;
+  background-color: rgba(127, 127, 127, 0.10);
+  border-left: 6px solid rgba(127, 127, 127, 0.55);
+  border-radius: 0 4px 4px 0;
+}
+
+.fn-summary p {
+  margin: 0.6rem 0;
+}
+
 .codeinput {
   width: 100%;
   padding: 0;
