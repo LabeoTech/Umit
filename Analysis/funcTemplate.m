@@ -42,6 +42,20 @@ function outData = funcTemplate(data, SaveFolder, varargin)
 %   resolveDataInfoValue (explicit value, then the .dat header, then a
 %   clear error). Never read the frame rate from AcqInfos.mat.
 %
+%   Optional: if the function removes or sets the frame rate, the axes or
+%   the exposure of its output (for example it drops the T axis), it can
+%   say so with PipelineManager.addMetaEffect in the pipelineInfo block, so
+%   that PipelineManager reports a later step that needs the lost value
+%   before the pipeline runs. Most functions keep their data's metadata and
+%   declare nothing; a function without it works exactly the same. For
+%   example, for an output that is always Y-X-E and has no frame rate:
+%
+%       info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', 'value', 'YXE');
+%       info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped');
+%
+%   See help PipelineManager.addMetaEffect for the other forms ('map',
+%   'fromParameter', and 'when' for a rule that depends on a parameter).
+%
 %   When a copied function accepts a .dat filename, describe the file and
 %   check its layout before reading data or writing outputs, for example:
 %

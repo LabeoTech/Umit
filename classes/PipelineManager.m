@@ -13551,10 +13551,71 @@ classdef PipelineManager < handle
             if isfield(node, 'info') && isfield(node.info, 'name')
                 stepName = char(string(node.info.name));
             end
+            if isfield(inj, 'note') && ~isempty(inj.note)
+                msg = sprintf(['Step %d (%s): the %s of input "%s" is unknown, so ''%s'' ' ...
+                    'cannot be passed. It was %s.'], ...
+                    node.id, stepName, inj.field, inj.inputName, inj.name, inj.note);
+                return
+            end
             msg = sprintf(['Step %d (%s): the %s of input "%s" is unknown, so ''%s'' ' ...
                 'cannot be passed. Source: %s. Use a source file with a header that ' ...
                 'records it, or a step that sets it through a metaData output.'], ...
                 node.id, stepName, inj.field, inj.inputName, inj.name, inj.origin);
+        end
+
+        function rules = nodeMetaEffects(obj, node)
+            %NODEMETAEFFECTS A step's metadata effect rules from its current pipelineInfo.
+            %
+            %   Taken from the function list so that saved pipelines follow the
+            %   function's current declaration; falls back to the node's own
+            %   info when the function is not listed. Empty when none.
+            rules = PipelineManager.emptyMetaEffects();
+            if ~isfield(node, 'info') || ~isstruct(node.info) || ~isfield(node.info, 'name')
+                return
+            end
+            if ~isempty(obj.funcList)
+                fIdx = find(strcmpi({obj.funcList.name}, char(string(node.info.name))), 1);
+                if ~isempty(fIdx)
+                    rules = PipelineManager.metaEffects(obj.funcList(fIdx).info);
+                    return
+                end
+            end
+            rules = PipelineManager.metaEffects(node.info);
+        end
+
+        function notes = updateMetaEffectNotes(~, notes, info, unresolved, node)
+            %UPDATEMETAEFFECTNOTES Record or clear the text saying which step removed a field.
+            %
+            %   A field a rule made unknown gets "removed by step N (name,
+            %   parameter = value)"; a field that is known again after the
+            %   step loses its note.
+            fieldsLocal = sourceInfoFields();
+            stepName = '';
+            if isfield(node, 'info') && isfield(node.info, 'name')
+                stepName = char(string(node.info.name));
+            end
+            for k = 1:numel(fieldsLocal)
+                f = fieldsLocal(k).field;
+                if isfield(unresolved, f)
+                    detail = stepName;
+                    when = unresolved.(f).when;
+                    if ~isempty(when)
+                        whenValue = when{2};
+                        if isnumeric(whenValue) || islogical(whenValue)
+                            whenValue = mat2str(whenValue);
+                        end
+                        detail = sprintf('%s, %s = %s', stepName, when{1}, char(string(whenValue)));
+                    end
+                    verb = 'removed by';
+                    if ~strcmp(unresolved.(f).effect, 'dropped')
+                        verb = 'left undetermined by';
+                    end
+                    notes.(f) = sprintf('%s step %d (%s)', verb, node.id, detail);
+                elseif isfield(notes, f) && isstruct(info) && isfield(info, f) && ...
+                        fieldsLocal(k).isValid(info.(f))
+                    notes = rmfield(notes, f);
+                end
+            end
         end
 
         function inName = primaryDataInputName(~, node)
@@ -13570,7 +13631,7 @@ classdef PipelineManager < handle
             end
         end
 
-        function [info, origin, deferred] = resolveInputSourceInfo(obj, node, inName, saveFolder, depth)
+        function [info, origin, deferred, notes] = resolveInputSourceInfo(obj, node, inName, saveFolder, depth)
             %RESOLVEINPUTSOURCEINFO Source Info of one DATA input of a step.
             %
             %   [INFO, ORIGIN, DEFERRED] = RESOLVEINPUTSOURCEINFO(OBJ, NODE,
@@ -13588,6 +13649,11 @@ classdef PipelineManager < handle
             %          upstream step's own primary input, traced back. If the
             %          upstream step declares a metaData output, the value is
             %          only known at run time: DEFERRED is true and INFO is [].
+            %          The metadata effects the traced steps declare
+            %          (addMetaEffect) are applied on the way, so a value an
+            %          earlier step removes is unknown here too. NOTES is a
+            %          struct with one text per field a step made unknown
+            %          ("removed by step N (...)"), empty when none.
 
             if nargin < 5
                 depth = 0;
@@ -13595,6 +13661,7 @@ classdef PipelineManager < handle
             info = [];
             origin = 'no source file';
             deferred = false;
+            notes = struct();
             if depth > 64
                 return
             end
@@ -13668,7 +13735,15 @@ classdef PipelineManager < handle
             if isempty(srcIn)
                 return
             end
-            [info, origin, deferred] = obj.resolveInputSourceInfo(srcNode, srcIn, saveFolder, depth + 1);
+            [info, origin, deferred, notes] = obj.resolveInputSourceInfo(srcNode, srcIn, saveFolder, depth + 1);
+            if ~deferred
+                rules = obj.nodeMetaEffects(srcNode);
+                if ~isempty(rules)
+                    [info, unresolved] = PipelineManager.applyMetaEffects(rules, info, ...
+                        obj.buildParamsStruct(srcNode));
+                    notes = obj.updateMetaEffectNotes(notes, info, unresolved, srcNode);
+                end
+            end
 
             function [infoLocal, originLocal] = localInfoFromFile(filePath)
                 infoLocal = [];
@@ -13699,7 +13774,7 @@ classdef PipelineManager < handle
 
             plan = obj.sourceInfoInjectionPlan(node);
             injections = struct('name', {}, 'field', {}, 'inputName', {}, 'required', {}, ...
-                'value', {}, 'resolved', {}, 'deferred', {}, 'origin', {});
+                'value', {}, 'resolved', {}, 'deferred', {}, 'origin', {}, 'note', {});
             if isempty(plan)
                 return
             end
@@ -13712,15 +13787,16 @@ classdef PipelineManager < handle
                     resolvedInput = cache(inName);
                 else
                     try
-                        [infoLocal, originLocal, deferredLocal] = ...
+                        [infoLocal, originLocal, deferredLocal, notesLocal] = ...
                             obj.resolveInputSourceInfo(node, inName, saveFolder);
                     catch ME
                         infoLocal = [];
                         originLocal = sprintf('unreadable source (%s)', ME.message);
                         deferredLocal = false;
+                        notesLocal = struct();
                     end
                     resolvedInput = struct('info', {infoLocal}, 'origin', originLocal, ...
-                        'deferred', deferredLocal);
+                        'deferred', deferredLocal, 'notes', notesLocal);
                     cache(inName) = resolvedInput;
                 end
 
@@ -13736,6 +13812,11 @@ classdef PipelineManager < handle
                         value = double(value);
                     end
                 end
+                noteText = '';
+                if isempty(value) && isstruct(resolvedInput.notes) && ...
+                        isfield(resolvedInput.notes, spec.field)
+                    noteText = resolvedInput.notes.(spec.field);
+                end
                 injections(end+1) = struct( ...
                     'name', char(string(d.name)), ...
                     'field', spec.field, ...
@@ -13744,7 +13825,8 @@ classdef PipelineManager < handle
                     'value', {value}, ...
                     'resolved', ~isempty(value), ...
                     'deferred', isempty(value) && resolvedInput.deferred, ...
-                    'origin', resolvedInput.origin); %#ok<AGROW>
+                    'origin', resolvedInput.origin, ...
+                    'note', noteText); %#ok<AGROW>
             end
         end
 
@@ -15880,6 +15962,7 @@ classdef PipelineManager < handle
                 % 'sourceInfo' declarations must name a whitelist field and a
                 % declared data input; a broken declaration is a function bug.
                 PipelineManager.validateSourceInfoDecls(infoStruct, fcnName);
+                PipelineManager.validateMetaEffects(infoStruct, fcnName);
                 PipelineManager.rejectMetaDataInputs(infoStruct, fcnName);
 
                 % -------------------------------------------------------------
@@ -17368,6 +17451,335 @@ classdef PipelineManager < handle
             if isstruct(info) && isscalar(info) && isfield(info, 'sourceInfo') && ...
                     ~isempty(info.sourceInfo)
                 decls = info.sourceInfo;
+            end
+        end
+
+        function rules = emptyMetaEffects()
+            %EMPTYMETAEFFECTS Empty info.metaEffects struct array.
+            rules = struct('field', {}, 'effect', {}, 'when', {}, 'source', {}, ...
+                'value', {}, 'map', {}, 'parameter', {});
+        end
+
+        function rules = metaEffects(info)
+            %METAEFFECTS A pipelineInfo's metadata effect rules (empty if none).
+            %
+            %   See addMetaEffect. A function that declares none leaves the
+            %   frame rate, axes and exposure of its data unchanged.
+            rules = PipelineManager.emptyMetaEffects();
+            if isstruct(info) && isscalar(info) && isfield(info, 'metaEffects') && ...
+                    ~isempty(info.metaEffects)
+                rules = info.metaEffects;
+            end
+        end
+
+        function info = addMetaEffect(info, field, effect, varargin)
+            %ADDMETAEFFECT Declare what a step does to the metadata of its data (optional).
+            %
+            %   info = PipelineManager.addMetaEffect(info, field, effect, ...)
+            %
+            %   Optional. A function that never calls it is treated as leaving
+            %   the frame rate, axes and exposure of its data unchanged, and
+            %   works exactly as before. Declare a rule only when the step
+            %   removes or sets one of them, so that preflight can report a
+            %   step that cannot get a value it needs before anything runs.
+            %   The declaration only informs preflight; it never changes what
+            %   the function writes.
+            %
+            %   FIELD is a source-Info field: 'frameRateHz', 'dimNames' or
+            %   'exposureMsec' (the fields of the 'sourceInfo' inputs).
+            %
+            %   EFFECT:
+            %       'dropped' - downstream steps see the field as unknown.
+            %       'new'     - downstream steps see a new value, given by
+            %                   exactly one of 'value', 'map', 'fromParameter'.
+            %   A field with no rule is unchanged.
+            %
+            %   NAME-VALUE OPTIONS
+            %       'when'          {paramName, value}: the rule applies only when
+            %                       the step's parameter equals value. The first
+            %                       rule of a field whose condition holds wins; a
+            %                       rule without 'when' is the fallback and must
+            %                       be the last rule of its field.
+            %       'value'         The new value. For 'dimNames' the layout as
+            %                       axis letters, for example 'YXE'.
+            %       'map'           'dimNames' only: N-by-2 cell of layouts,
+            %                       {'YXT','YX'; 'YXTE','YXE'} (input layout to
+            %                       output layout). An input layout that is not
+            %                       listed gives an unknown layout.
+            %       'fromParameter' Name of one of the step's own parameters
+            %                       holding the new value.
+            %
+            %   EXAMPLES
+            %       % Aggregating over T removes the T axis and the frame rate.
+            %       info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped', ...
+            %           'when', {'dimensionName', 'T'});
+            %       info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', ...
+            %           'when', {'dimensionName', 'T'}, ...
+            %           'map', {'YXT', 'YX'; 'YXTE', 'YXE'});
+            %       % The output is always Y-X-E.
+            %       info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', 'value', 'YXE');
+            %
+            %   Raises Umitoolbox:PipelineManager:invalidMetaEffect for an
+            %   invalid declaration.
+
+            arguments
+                info struct
+                field {mustBeTextScalar}
+                effect {mustBeTextScalar}
+            end
+            arguments (Repeating)
+                varargin
+            end
+
+            errId = 'Umitoolbox:PipelineManager:invalidMetaEffect';
+            field = char(string(field));
+            effect = lower(char(string(effect)));
+            specs = sourceInfoFields();
+            spec = specs(strcmp({specs.field}, field));
+            if isempty(spec)
+                error(errId, 'addMetaEffect: field must be one of %s (got "%s").', ...
+                    strjoin({specs.field}, ', '), field);
+            end
+            if ~ismember(effect, {'dropped', 'new'})
+                error(errId, 'addMetaEffect: effect must be ''dropped'' or ''new'' (got "%s").', effect);
+            end
+            if mod(numel(varargin), 2) ~= 0
+                error(errId, 'addMetaEffect: options must be Name-Value pairs.');
+            end
+
+            when = {};
+            given = struct('value', false, 'map', false, 'fromparameter', false);
+            value = [];
+            mapIn = {};
+            parameter = '';
+            for k = 1:2:numel(varargin)
+                key = lower(char(string(varargin{k})));
+                val = varargin{k+1};
+                switch key
+                    case 'when'
+                        if ~(iscell(val) && numel(val) == 2 && ...
+                                (ischar(val{1}) || (isstring(val{1}) && isscalar(val{1}))))
+                            error(errId, ['addMetaEffect: ''when'' must be {parameterName, value} ' ...
+                                '(field "%s").'], field);
+                        end
+                        when = {char(string(val{1})), val{2}};
+                    case 'value'
+                        given.value = true;
+                        value = val;
+                    case 'map'
+                        given.map = true;
+                        mapIn = val;
+                    case 'fromparameter'
+                        given.fromparameter = true;
+                        parameter = char(string(val));
+                    otherwise
+                        error(errId, 'addMetaEffect: unknown option "%s".', key);
+                end
+            end
+
+            nGiven = given.value + given.map + given.fromparameter;
+            source = '';
+            if strcmp(effect, 'dropped')
+                if nGiven > 0
+                    error(errId, ['addMetaEffect: effect ''dropped'' of "%s" takes no ' ...
+                        '''value'', ''map'' or ''fromParameter''.'], field);
+                end
+            else
+                if nGiven ~= 1
+                    error(errId, ['addMetaEffect: effect ''new'' of "%s" needs exactly one of ' ...
+                        '''value'', ''map'' or ''fromParameter''.'], field);
+                end
+                if given.value
+                    source = 'value';
+                    value = PipelineManager.metaEffectValue(value, spec, field, errId);
+                elseif given.map
+                    source = 'map';
+                    if ~strcmp(field, 'dimNames')
+                        error(errId, 'addMetaEffect: ''map'' is only valid for dimNames.');
+                    end
+                    if ~(iscell(mapIn) && ndims(mapIn) == 2 && size(mapIn, 2) == 2 && ...
+                            ~isempty(mapIn)) %#ok<ISMAT>
+                        error(errId, ['addMetaEffect: ''map'' must be an N-by-2 cell of layouts, ' ...
+                            'for example {''YXT'',''YX''; ''YXTE'',''YXE''}.']);
+                    end
+                    mapIn = cellfun(@(x) char(string(x)), mapIn, 'UniformOutput', false);
+                    for r = 1:size(mapIn, 1)
+                        PipelineManager.metaEffectValue(mapIn{r, 1}, spec, field, errId);
+                        PipelineManager.metaEffectValue(mapIn{r, 2}, spec, field, errId);
+                    end
+                else
+                    source = 'parameter';
+                    if isempty(parameter)
+                        error(errId, 'addMetaEffect: ''fromParameter'' needs a parameter name.');
+                    end
+                end
+            end
+
+            rule = struct('field', field, 'effect', effect, 'when', {when}, ...
+                'source', source, 'value', {value}, 'map', {mapIn}, 'parameter', parameter);
+            existing = PipelineManager.metaEffects(info);
+            if ~isempty(existing)
+                sameField = existing(strcmp({existing.field}, field));
+                if ~isempty(sameField) && isempty(sameField(end).when)
+                    error(errId, ['addMetaEffect: field "%s" already has a rule without ' ...
+                        '''when'', which must be the last rule of the field.'], field);
+                end
+                info.metaEffects(end+1) = rule;
+            else
+                info.metaEffects = rule;
+            end
+        end
+
+        function value = metaEffectValue(value, spec, field, errId)
+            %METAEFFECTVALUE Validate and normalize the value of a metadata effect rule.
+            %
+            %   For 'dimNames', text such as 'YXE' becomes {'Y','X','E'}.
+            if strcmp(field, 'dimNames')
+                if ischar(value) || (isstring(value) && isscalar(value))
+                    letters = char(string(value));
+                    value = num2cell(letters);
+                end
+                if ~spec.isValid(value)
+                    error(errId, ['addMetaEffect: invalid layout for dimNames; use axis letters ' ...
+                        'such as ''YXTE'' (Y, X, then T, E, F in that order).']);
+                end
+                value = cellstr(string(value(:).'));
+            else
+                if ~spec.isValid(value)
+                    error(errId, 'addMetaEffect: invalid value for %s.', field);
+                end
+                value = double(value);
+            end
+        end
+
+        function validateMetaEffects(info, fcnName)
+            %VALIDATEMETAEFFECTS Check that the 'when' and 'fromParameter' names are declared parameters.
+            %
+            %   Raises Umitoolbox:PipelineManager:invalidMetaEffect, naming
+            %   FCNNAME, for a rule that names a parameter the function does
+            %   not declare.
+            rules = PipelineManager.metaEffects(info);
+            if isempty(rules)
+                return
+            end
+            paramNames = {};
+            if isfield(info, 'parameters') && ~isempty(info.parameters)
+                paramNames = cellfun(@(x) char(string(x)), {info.parameters.name}, ...
+                    'UniformOutput', false);
+            end
+            for k = 1:numel(rules)
+                names = {};
+                if ~isempty(rules(k).when)
+                    names{end+1} = rules(k).when{1}; %#ok<AGROW>
+                end
+                if strcmp(rules(k).source, 'parameter')
+                    names{end+1} = rules(k).parameter; %#ok<AGROW>
+                end
+                for j = 1:numel(names)
+                    if ~any(strcmp(paramNames, names{j}))
+                        error('Umitoolbox:PipelineManager:invalidMetaEffect', ...
+                            ['Function "%s": the metadata rule for "%s" names "%s", which ' ...
+                             'is not a declared parameter.'], char(string(fcnName)), ...
+                            rules(k).field, names{j});
+                    end
+                end
+            end
+        end
+
+        function [outInfo, unresolved] = applyMetaEffects(rules, inInfo, params)
+            %APPLYMETAEFFECTS Predict the metadata of a step's output from its rules.
+            %
+            %   [OUTINFO, UNRESOLVED] = PipelineManager.applyMetaEffects(RULES,
+            %   ININFO, PARAMS) applies the rules of a step (see addMetaEffect)
+            %   to the metadata ININFO of its input (fields frameRateHz,
+            %   exposureMsec, dimNames, or [] when unknown). PARAMS is the
+            %   step's parameter struct. For each field the first rule whose
+            %   condition holds is applied; a field with no applicable rule is
+            %   unchanged. OUTINFO is [] when nothing is known afterwards.
+            %   UNRESOLVED is a struct with one entry per field a rule made
+            %   unknown (dropped, or a value that could not be determined),
+            %   each with fields effect and when.
+
+            unresolved = struct();
+            outInfo = inInfo;
+            if isempty(rules)
+                return
+            end
+            if isempty(outInfo) || ~isstruct(outInfo)
+                outInfo = struct('frameRateHz', NaN, 'exposureMsec', NaN, 'dimNames', {{}});
+            end
+            specs = sourceInfoFields();
+            fields = unique({rules.field}, 'stable');
+            for k = 1:numel(fields)
+                f = fields{k};
+                rule = [];
+                for j = find(strcmp({rules.field}, f))
+                    if isempty(rules(j).when) || PipelineManager.metaWhenMatches(rules(j).when, params)
+                        rule = rules(j);
+                        break
+                    end
+                end
+                if isempty(rule)
+                    continue
+                end
+                spec = specs(strcmp({specs.field}, f));
+                newValue = [];
+                if strcmp(rule.effect, 'new')
+                    switch rule.source
+                        case 'value'
+                            newValue = rule.value;
+                        case 'parameter'
+                            if isstruct(params) && isfield(params, rule.parameter)
+                                newValue = params.(rule.parameter);
+                            end
+                        case 'map'
+                            current = {};
+                            if isfield(outInfo, 'dimNames') && ~isempty(outInfo.dimNames)
+                                current = cellstr(string(outInfo.dimNames(:).'));
+                            end
+                            row = find(strcmp(rule.map(:, 1), strjoin(current, '')), 1);
+                            if ~isempty(row)
+                                newValue = num2cell(rule.map{row, 2});
+                            end
+                    end
+                end
+                if ~isempty(newValue) && spec.isValid(newValue)
+                    if strcmp(f, 'dimNames')
+                        outInfo.dimNames = cellstr(string(newValue(:).'));
+                    else
+                        outInfo.(f) = double(newValue);
+                    end
+                else
+                    if strcmp(f, 'dimNames')
+                        outInfo.dimNames = {};
+                    else
+                        outInfo.(f) = NaN;
+                    end
+                    unresolved.(f) = struct('effect', rule.effect, 'when', {rule.when});
+                end
+            end
+            if isnan(outInfo.frameRateHz) && isnan(outInfo.exposureMsec) && isempty(outInfo.dimNames)
+                outInfo = [];
+            end
+        end
+
+        function tf = metaWhenMatches(when, params)
+            %METAWHENMATCHES True when the step's parameter equals the rule's condition value.
+            tf = false;
+            if isempty(when) || ~isstruct(params) || ~isfield(params, when{1})
+                return
+            end
+            actual = params.(when{1});
+            expected = when{2};
+            try
+                if (ischar(actual) || (isstring(actual) && isscalar(actual))) && ...
+                        (ischar(expected) || (isstring(expected) && isscalar(expected)))
+                    tf = strcmp(char(string(actual)), char(string(expected)));
+                else
+                    tf = isequal(actual, expected);
+                end
+            catch
+                tf = false;
             end
         end
 

@@ -214,6 +214,26 @@ frameRateHz = resolveDataInfoValue('frameRateHz', p.Results.FrameRateHz, data, m
 <p><samp>resolveDataInfoValue</samp> applies one rule everywhere: a value you pass explicitly is used first; otherwise, if <samp>data</samp> is the name of a <samp>.dat</samp> file, the value in the file's header is used; otherwise the function stops with an error (<samp>Umitoolbox:&lt;function&gt;:missingFrameRateHz</samp> for the frame rate) that tells the caller which name-value pair to pass. It never reads <samp>AcqInfos.mat</samp>. When you call your function directly from MATLAB with an array, pass the value yourself, for example <samp>myFunction(data, saveFolder, 'FrameRateHz', 10)</samp>.</p>
 <p>By default (<samp>'required'</samp> is true) PipelineManager reports an error before the pipeline runs if a <samp>sourceInfo</samp> value cannot be found in the data. Pass <samp>'required', false</samp> for a value that your function can do without. By default the value comes from the first data input; <samp>'sourceInput'</samp> selects another data input.</p>
 
+<h3 id="metadata-effects">Telling PipelineManager what your function does to the metadata (optional)</h3>
+<p>Most functions return data with the same frame rate, axes, and exposure as their input and need to declare nothing. If your function removes or sets one of them, for example it drops the T axis, you can say so with <samp>PipelineManager.addMetaEffect</samp>. PipelineManager then follows the change from step to step before the pipeline runs and reports a later step that needs a value your function removed, naming your step in the message. Without the declaration your function works exactly the same; the only difference is that such a problem is found when the later step runs instead of before.</p>
+<p>Each call describes one field: <samp>'frameRateHz'</samp>, <samp>'dimNames'</samp>, or <samp>'exposureMsec'</samp> (the same names as the <samp>sourceField</samp> of the <samp>sourceInfo</samp> inputs). The effect is one of two words; a field without a rule is unchanged.</p>
+<table><tr><th>Effect</th><th>Meaning</th><th>Give exactly one of</th></tr>
+<tr><td><samp>'dropped'</samp></td><td>Later steps see the value as unknown.</td><td>nothing</td></tr>
+<tr><td><samp>'new'</samp></td><td>Later steps see a new value.</td><td><samp>'value'</samp> (a fixed value), <samp>'fromParameter'</samp> (the name of one of your parameters that holds the value), or <samp>'map'</samp> (axes only, see below)</td></tr></table>
+<p>Axes are written as letters, one per axis: <samp>'YXTE'</samp> means Y-X-T-E. A <samp>'map'</samp> lists the layouts your function accepts and what each becomes, for example <samp>{'YXT','YX'; 'YXTE','YXE'}</samp>. An input layout that is not listed is treated as unknown afterwards. A rule can apply only when one parameter has a given value: <samp>'when', {'dimensionName','T'}</samp>. The first rule of a field whose condition holds is used, and a rule without <samp>'when'</samp> must come last for its field.</p>
+<pre><code>% In the pipelineInfo block, after the inputs and parameters.
+% Aggregating over T removes the T axis and the frame rate:
+info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped', ...
+    'when', {'dimensionName', 'T'});
+info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', ...
+    'when', {'dimensionName', 'T'}, ...
+    'map', {'YXT', 'YX'; 'YXTE', 'YXE'});
+
+% An output that is always Y-X-E and has no frame rate:
+info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', 'value', 'YXE');
+info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped');</code></pre>
+<p>The declaration only informs the check before the run. It never changes what your function writes, so keep it in agreement with the header your function saves.</p>
+
 <h3 id="reading-and-writing-dat-files">Reading and writing .dat files</h3>
 <p>A <samp>.dat</samp> file begins with a header that describes its contents, so it must not be opened with <samp>fopen</samp>, <samp>fread</samp>, <samp>fseek</samp>, or <samp>memmapfile</samp>. Use only the following functions:</p>
 <table><tr><th>Task</th><th>Function</th></tr>
