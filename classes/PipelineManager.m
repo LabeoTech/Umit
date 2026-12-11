@@ -13878,6 +13878,18 @@ classdef PipelineManager < handle
             if isfield(node, 'info') && isfield(node.info, 'name')
                 stepName = char(string(node.info.name));
             end
+            if isfield(applied, 'dimNames')
+                detail = stepName;
+                when = applied.dimNames.when;
+                if ~isempty(when)
+                    whenValue = when{2};
+                    if isnumeric(whenValue) || islogical(whenValue)
+                        whenValue = mat2str(whenValue);
+                    end
+                    detail = sprintf('%s, %s = %s', stepName, when{1}, char(string(whenValue)));
+                end
+                notes.axesFrom = sprintf('step %d (%s)', node.id, detail);
+            end
             for k = 1:numel(fieldsLocal)
                 f = fieldsLocal(k).field;
                 if isfield(unresolved, f)
@@ -13977,18 +13989,6 @@ classdef PipelineManager < handle
                     if isfield(rec, 'fileName') && strlength(string(rec.fileName)) > 0
                         [info, origin] = localInfoFromFile(char(string(rec.fileName)));
                         if ~isempty(info)
-            if isfield(applied, 'dimNames')
-                detail = stepName;
-                when = applied.dimNames.when;
-                if ~isempty(when)
-                    whenValue = when{2};
-                    if isnumeric(whenValue) || islogical(whenValue)
-                        whenValue = mat2str(whenValue);
-                    end
-                    detail = sprintf('%s, %s = %s', stepName, when{1}, char(string(whenValue)));
-                end
-                notes.axesFrom = sprintf('step %d (%s)', node.id, detail);
-            end
                             return
                         end
                     end
@@ -16265,6 +16265,7 @@ classdef PipelineManager < handle
                 % declared data input; a broken declaration is a function bug.
                 PipelineManager.validateSourceInfoDecls(infoStruct, fcnName);
                 PipelineManager.validateMetaEffects(infoStruct, fcnName);
+                PipelineManager.validateAcceptedLayouts(infoStruct, fcnName);
                 PipelineManager.rejectMetaDataInputs(infoStruct, fcnName);
 
                 % -------------------------------------------------------------
@@ -16364,7 +16365,6 @@ classdef PipelineManager < handle
                 if isfield(p, 'allowed')
                     allowed = p.allowed;
                 else
-                PipelineManager.validateAcceptedLayouts(infoStruct, fcnName);
                     allowed = [];
                 end
 
@@ -18148,6 +18148,7 @@ classdef PipelineManager < handle
             %   the same fields, for every field a rule was applied to.
 
             unresolved = struct();
+            applied = struct();
             outInfo = inInfo;
             if isempty(rules)
                 return
@@ -18169,6 +18170,7 @@ classdef PipelineManager < handle
                 if isempty(rule)
                     continue
                 end
+                applied.(f) = struct('effect', rule.effect, 'when', {rule.when});
                 spec = specs(strcmp({specs.field}, f));
                 newValue = [];
                 if strcmp(rule.effect, 'new')
@@ -18247,7 +18249,6 @@ classdef PipelineManager < handle
             dataNames = {};
             if isfield(info, 'inputs') && ~isempty(info.inputs)
                 isDataMask = arrayfun(@(x) isfield(x, 'isData') && ~isempty(x.isData) && ...
-            applied = struct();
                     logical(x.isData), info.inputs);
                 dataNames = cellfun(@(x) char(string(x)), {info.inputs(isDataMask).name}, ...
                     'UniformOutput', false);
@@ -18269,7 +18270,6 @@ classdef PipelineManager < handle
                 if ~isempty(srcIn) && ~any(strcmp(dataNames, srcIn))
                     error('Umitoolbox:PipelineManager:invalidSourceInfoDeclaration', ...
                         ['Function "%s": sourceInfo input "%s" names sourceInput "%s", ' ...
-                applied.(f) = struct('effect', rule.effect, 'when', {rule.when});
                          'which is not a declared data input (%s).'], fcnName, ...
                         char(string(d.name)), srcIn, strjoin(dataNames, ', '));
                 end
