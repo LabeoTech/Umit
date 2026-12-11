@@ -674,11 +674,7 @@ classdef PipelineManager < handle
                         end
 
                         srcTypes = out.type;
-                        srcHasWildcard = any(strcmp(srcTypes,'UnknownDataType'));
-                        dstHasWildcard = any(strcmp(dstTypes,'UnknownDataType'));
-
-                        isCompatible = srcHasWildcard || dstHasWildcard || ...
-                            ~isempty(intersect(srcTypes,dstTypes));
+                        isCompatible = PipelineManager.typesCompatible(srcTypes, dstTypes);
 
                         if ~isCompatible
                             error('Incompatible types for forced output "%s" from node %d.', forcedOut, srcNodeID);
@@ -700,11 +696,7 @@ classdef PipelineManager < handle
 
                         srcTypes = out.type;
 
-                        srcHasWildcard = any(strcmp(srcTypes,'UnknownDataType'));
-                        dstHasWildcard = any(strcmp(dstTypes,'UnknownDataType'));
-
-                        isCompatible = srcHasWildcard || dstHasWildcard || ...
-                            ~isempty(intersect(srcTypes,dstTypes));
+                        isCompatible = PipelineManager.typesCompatible(srcTypes, dstTypes);
 
                         if isCompatible
                             compatibleOutputs = [compatibleOutputs jOut]; %#ok<AGROW>
@@ -1301,9 +1293,7 @@ classdef PipelineManager < handle
                     end
 
                     srcTypes = out.type;
-                    srcHasWildcard = any(strcmp(srcTypes,'UnknownDataType'));
-                    dstHasWildcard = any(strcmp(dstTypes,'UnknownDataType'));
-                    isCompatible = srcHasWildcard || dstHasWildcard || ~isempty(intersect(srcTypes, dstTypes));
+                    isCompatible = PipelineManager.typesCompatible(srcTypes, dstTypes);
 
                     if ~isCompatible
                         error('PipelineManager:reconnectStep:TypeMismatch', ...
@@ -1330,9 +1320,7 @@ classdef PipelineManager < handle
                     end
 
                     srcTypes = out.type;
-                    srcHasWildcard = any(strcmp(srcTypes,'UnknownDataType'));
-                    dstHasWildcard = any(strcmp(dstTypes,'UnknownDataType'));
-                    isCompatible = srcHasWildcard || dstHasWildcard || ~isempty(intersect(srcTypes, dstTypes));
+                    isCompatible = PipelineManager.typesCompatible(srcTypes, dstTypes);
 
                     if isCompatible
                         compatible = [compatible j]; %#ok<AGROW>
@@ -8341,11 +8329,7 @@ classdef PipelineManager < handle
 
                 requiredTypes = semanticType;
 
-                srcHasWildcard = any(strcmp(existingTypes, 'UnknownDataType'));
-                dstHasWildcard = any(strcmp(requiredTypes, 'UnknownDataType'));
-
-                isCompatible = srcHasWildcard || dstHasWildcard || ...
-                    ~isempty(intersect(existingTypes, requiredTypes));
+                isCompatible = PipelineManager.typesCompatible(existingTypes, requiredTypes);
 
                 if isCompatible
                     % Upgrade/normalize older FileSource nodes so the GUI sees this as a
@@ -8743,17 +8727,15 @@ classdef PipelineManager < handle
                         continue
                     end
 
-                    srcHasWildcard = any(strcmp(srcTypes,'UnknownDataType'));
-                    dstHasWildcard = any(strcmp(dstTypes,'UnknownDataType'));
+                    % The declarations of the functions as they are now: a
+                    % saved pipeline keeps the types of the time it was
+                    % saved, which may since have been corrected.
+                    srcTypes = obj.currentPortTypes(srcNode, 'outputs', c.sourceOutputName, srcTypes);
+                    dstTypes = obj.currentPortTypes(dstNode, 'inputs', c.targetInputName, dstTypes);
 
-                    if ~(srcHasWildcard || dstHasWildcard)
-                        if isempty(intersect(srcTypes, dstTypes))
-                            report.errors{end+1} = sprintf( ...
-                                ['Semantic type mismatch: nodeID %d ("%s") output "%s" -> ' ...
-                                'nodeID %d ("%s") input "%s".'], ...
-                                srcNode.id, srcNode.name, char(string(c.sourceOutputName)), ...
-                                dstNode.id, dstNode.name, char(string(c.targetInputName)));
-                        end
+                    if ~PipelineManager.typesCompatible(srcTypes, dstTypes)
+                        report.errors{end+1} = PipelineManager.incompatibleConnectionMessage( ...
+                            srcNode, srcTypes, dstNode, dstTypes);
                     end
                 end
             end
@@ -9102,14 +9084,14 @@ classdef PipelineManager < handle
                         continue
                     end
 
-                    srcHasWildcard = any(strcmp(srcTypes,'UnknownDataType'));
-                    dstHasWildcard = any(strcmp(dstTypes,'UnknownDataType'));
+                    srcTypes = obj.currentPortTypes(srcNode, 'outputs', c.sourceOutputName, srcTypes);
+                    dstTypes = obj.currentPortTypes(dstNode, 'inputs', c.targetInputName, dstTypes);
 
-                    if ~(srcHasWildcard || dstHasWildcard) && isempty(intersect(srcTypes, dstTypes))
-                        addNodeMessage(srcNode.id, "blocking", ...
-                            sprintf('Semantic type mismatch on output "%s".', char(string(c.sourceOutputName))));
-                        addNodeMessage(dstNode.id, "blocking", ...
-                            sprintf('Semantic type mismatch on input "%s".', char(string(c.targetInputName))));
+                    if ~PipelineManager.typesCompatible(srcTypes, dstTypes)
+                        mismatchMsg = PipelineManager.incompatibleConnectionMessage( ...
+                            srcNode, srcTypes, dstNode, dstTypes);
+                        addNodeMessage(srcNode.id, "blocking", mismatchMsg);
+                        addNodeMessage(dstNode.id, "blocking", mismatchMsg);
                     end
                 end
 
@@ -13563,6 +13545,38 @@ classdef PipelineManager < handle
                 node.id, stepName, inj.field, inj.inputName, inj.name, inj.origin);
         end
 
+        function types = currentPortTypes(obj, node, kind, portName, fallbackTypes)
+            %CURRENTPORTTYPES Declared types of a step's port, from the function's current pipelineInfo.
+            %
+            %   TYPES = CURRENTPORTTYPES(OBJ, NODE, KIND, PORTNAME, FALLBACK)
+            %   returns the types of the input (KIND 'inputs') or output
+            %   (KIND 'outputs') PORTNAME of NODE as the function list
+            %   declares them now. Saved pipelines keep the node info of the
+            %   time they were saved, so a declaration corrected since then
+            %   would otherwise go unnoticed. FALLBACK is returned when the
+            %   function is not listed or no longer has the port (reported by
+            %   the missing-function and missing-port checks).
+            types = fallbackTypes;
+            if isempty(obj.funcList) || ~isfield(node, 'info') || ~isstruct(node.info) || ...
+                    ~isfield(node.info, 'name')
+                return
+            end
+            fIdx = find(strcmpi({obj.funcList.name}, char(string(node.info.name))), 1);
+            if isempty(fIdx)
+                return
+            end
+            info = obj.funcList(fIdx).info;
+            if ~isfield(info, kind) || isempty(info.(kind))
+                return
+            end
+            ports = info.(kind);
+            pIdx = find(strcmpi({ports.name}, char(string(portName))), 1);
+            if isempty(pIdx) || ~isfield(ports(pIdx), 'type') || isempty(ports(pIdx).type)
+                return
+            end
+            types = ports(pIdx).type;
+        end
+
         function rules = nodeMetaEffects(obj, node)
             %NODEMETAEFFECTS A step's metadata effect rules from its current pipelineInfo.
             %
@@ -17452,6 +17466,48 @@ classdef PipelineManager < handle
                     ~isempty(info.sourceInfo)
                 decls = info.sourceInfo;
             end
+        end
+
+        function tf = typesCompatible(srcTypes, dstTypes)
+            %TYPESCOMPATIBLE The wiring rule: can an output of SRCTYPES feed an input of DSTTYPES?
+            %
+            %   True when either side has the UnknownDataType wildcard or the
+            %   two type sets intersect. This is the single definition used
+            %   when wiring steps and when a pipeline is validated, so the two
+            %   cannot disagree.
+            srcTypes = cellstr(string(srcTypes(:)));
+            dstTypes = cellstr(string(dstTypes(:)));
+            tf = any(strcmp(srcTypes, 'UnknownDataType')) || ...
+                any(strcmp(dstTypes, 'UnknownDataType')) || ...
+                ~isempty(intersect(srcTypes, dstTypes));
+        end
+
+        function text = describeDataTypes(types)
+            %DESCRIBEDATATYPES Plain words for a set of declared data types.
+            types = cellstr(string(types(:)));
+            words = cell(size(types));
+            for k = 1:numel(types)
+                switch types{k}
+                    case 'ProcessedData'
+                        words{k} = 'UMT data';
+                    case 'Image'
+                        words{k} = 'image data without a time axis (Y-X)';
+                    case 'ImageTimeSeries'
+                        words{k} = 'image time-series data (with a T axis)';
+                    case 'UnknownDataType'
+                        words{k} = 'any data';
+                    otherwise
+                        words{k} = ['data of type ' types{k}];
+                end
+            end
+            text = strjoin(words, ' or ');
+        end
+
+        function msg = incompatibleConnectionMessage(srcNode, srcTypes, dstNode, dstTypes)
+            %INCOMPATIBLECONNECTIONMESSAGE Plain message for a connection whose types do not fit.
+            msg = sprintf('Step "%s" produces %s, but step "%s" accepts only %s.', ...
+                char(string(srcNode.name)), PipelineManager.describeDataTypes(srcTypes), ...
+                char(string(dstNode.name)), PipelineManager.describeDataTypes(dstTypes));
         end
 
         function rules = emptyMetaEffects()
