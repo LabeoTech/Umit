@@ -356,7 +356,16 @@ if isempty(fig)
 end
 fig = fig(1);
 ok = findall(fig, 'Type', 'uibutton', 'Text', 'OK');
-if isempty(ok)
+% The timer can fire while the dialog is still being built (the OK button
+% exists before the theme is applied and before the dialog waits). Act only
+% when the theme mark is set and it was also seen on the previous poll, so
+% the builder is waiting in uiwait; deleting the dialog earlier made the
+% builder fail on a deleted figure.
+ready = ~isempty(ok) && isappdata(fig, 'UmitTheme');
+if ~ready || ~strcmp(char(string(src.UserData)), 'seen')
+    if ready
+        src.UserData = 'seen';
+    end
     if src.TasksExecuted >= src.TasksToExecute
         delete(fig);
     end

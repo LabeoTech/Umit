@@ -107,8 +107,13 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerRu
 
             result = pm.executePipeline('LeafOutputPolicy', 'saveLeaves', 'PrintSummary', false);
 
-            testCase.verifyGreaterThan(height(result.createdFiles), 1, ...
-                'The RAM-safe run records its intermediate among the created files.');
+            % An intermediate that is deleted during the run is not a created
+            % file: only temporary files that persist are listed.
+            testCase.verifyEqual(height(result.createdFiles), 1, ...
+                'Only the output that persists after the run is listed.');
+            testCase.verifyEqual(result.createdFiles.FileName, "pmSkipStepB.dat");
+            testCase.verifyTrue(result.createdFiles.FileExists);
+            testCase.verifyFalse(result.createdFiles.IsTemporary);
             testCase.verifyEqual(result.folderSummary.nCreatedFiles, 1, ...
                 'Only the output that exists after the run is counted.');
             testCase.verifyEqual(result.folderSummary.nTemporaryFiles, 0);
