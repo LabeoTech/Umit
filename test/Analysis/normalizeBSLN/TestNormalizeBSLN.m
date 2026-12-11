@@ -421,12 +421,68 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestNormalizeBSLN < m
                 'normalizeBSLN:MissingBaselinePeriod');
         end
 
-        function testArrayTrialModeOnYXTIsRejected(testCase)
-            % A single-trial Y-X-T-E array (E = 1) arrives as Y-X-T.
+        function testArrayTrialModeOnYXTWithoutDimNamesIsRejected(testCase)
+            % A single-trial Y-X-T-E array (E = 1) arrives as Y-X-T; without the
+            % axis layout it cannot be told from continuous data.
             raw = 1 + rand(7, 5, 40, 'single');
             testCase.verifyError(@() normalizeBSLN(raw, testCase.SaveFolder, ...
                 'normalizationMode', 'trial', 'FrameRateHz', 10), ...
                 'normalizeBSLN:TrialModeRequiresEventSplit');
+        end
+
+        function testArrayTrialModeOnContinuousDimNamesIsRejected(testCase)
+            raw = 1 + rand(7, 5, 40, 'single');
+            testCase.verifyError(@() normalizeBSLN(raw, testCase.SaveFolder, ...
+                'normalizationMode', 'trial', 'FrameRateHz', 10, ...
+                'DimNames', {'Y','X','T'}), ...
+                'normalizeBSLN:TrialModeRequiresEventSplit');
+        end
+
+        function testArrayTrialModeOnYXTWithEventDimNamesIsOneTrial(testCase)
+            % DimNames Y-X-T-E marks the 3-D array as a single trial (E = 1).
+            rate = 10;
+            raw = 1 + rand(7, 5, 40, 'single');
+            nBase = round(0.8 * rate);
+
+            out = normalizeBSLN(raw, testCase.SaveFolder, ...
+                'normalizationMode', 'trial', 'FrameRateHz', rate, ...
+                'DimNames', {'Y','X','T','E'});
+
+            bsln = median(raw(:, :, 1:nBase), 3);
+            testCase.verifyEqual(size(out), size(raw));
+            testCase.verifyEqual(out, (raw - bsln) ./ bsln, 'AbsTol', 1e-6);
+        end
+
+        function testArrayRecordingModeOnSingleTrialSwitchesToTrial(testCase)
+            % Same as a Y-X-T-E array: recording mode does not apply to a split.
+            rate = 10;
+            raw = 1 + rand(7, 5, 40, 'single');
+            args = {'FrameRateHz', rate, 'DimNames', {'Y','X','T','E'}};
+
+            expected = normalizeBSLN(raw, testCase.SaveFolder, ...
+                'normalizationMode', 'trial', args{:});
+            testCase.verifyWarning(@() normalizeBSLN(raw, testCase.SaveFolder, args{:}), ...
+                'normalizeBSLN:RecordingModeOnEventSplit');
+            warning('off', 'normalizeBSLN:RecordingModeOnEventSplit');
+            cleanup = onCleanup(@() warning('on', 'normalizeBSLN:RecordingModeOnEventSplit'));
+            out = normalizeBSLN(raw, testCase.SaveFolder, args{:});
+            clear cleanup
+
+            testCase.verifyEqual(out, expected);
+        end
+
+        function testInvalidDimNamesIsRejected(testCase)
+            raw = 1 + rand(7, 5, 40, 'single');
+            testCase.verifyError(@() normalizeBSLN(raw, testCase.SaveFolder, ...
+                'DimNames', {'Q'}), 'normalizeBSLN:InvalidDimNames');
+        end
+
+        function testPipelineInfoDeclaresDimNamesSourceInfo(testCase)
+            info = normalizeBSLN('pipelineInfo');
+            dimInput = info.sourceInfo(strcmp({info.sourceInfo.name}, 'DimNames'));
+            testCase.verifyNumElements(dimInput, 1);
+            testCase.verifyEqual(char(string(dimInput.sourceField)), 'dimNames');
+            testCase.verifyFalse(logical(dimInput.required));
         end
 
         function testTrialBaselineTooLongRejectedByEventsManager(testCase)

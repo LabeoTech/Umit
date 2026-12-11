@@ -50,6 +50,12 @@ function outData = normalizeBSLN(data, SaveFolder, varargin)
 %                       header, so a direct caller must pass it).
 %                       AcqInfos.mat is not used (resolveDataInfoValue).
 %
+%   DimNames          : Axis layout of DATA, e.g. {'Y','X','T','E'}.
+%                       PipelineManager injects it from the data flowing into
+%                       the step. Only an array needs it, and only to mark a
+%                       3-D array as a single-trial Y-X-T-E split (see Notes);
+%                       a .dat file carries its layout in the header.
+%
 % Output:
 %   outData           : .dat input: full path of the .dat output
 %                       ("normBSLN.dat" in SaveFolder), with the same axes
@@ -75,8 +81,12 @@ function outData = normalizeBSLN(data, SaveFolder, varargin)
 %   - An array is normalized in RAM. Peak memory: the input, the normalized
 %     copy, and a baseline-sized temporary.
 %   - A Y-X-T-E array with a single trial (E = 1) loses its trailing
-%     singleton axis in MATLAB and arrives as Y-X-T, so trial mode rejects
-%     it (normalizeBSLN:TrialModeRequiresEventSplit); use a .dat file.
+%     singleton axis in MATLAB and arrives as Y-X-T. In trial mode such an
+%     array is taken as that one trial when DimNames says {'Y','X','T','E'}
+%     (PipelineManager injects it from the data; a direct caller passes it).
+%     With DimNames {'Y','X','T'} (continuous) or no DimNames it is rejected
+%     (normalizeBSLN:TrialModeRequiresEventSplit). The output keeps the
+%     input's Y-X-T size.
 %   - Continuous data are not split here: trial mode needs an event-split
 %     file, so split it first with split_data_by_event.
 
@@ -102,6 +112,7 @@ addParameter(p, 'baselineMode', 'auto', ...
 addParameter(p, 'b_centerAtOne', false, ...
     @(x) islogical(x) && isscalar(x));
 addParameter(p, 'FrameRateHz', []);
+addParameter(p, 'DimNames', []);
 
 parse(p, data, SaveFolder, varargin{:});
 
@@ -110,6 +121,15 @@ normalizationMode = lower(char(string(p.Results.normalizationMode)));
 baselineMode = p.Results.baselineMode;
 b_centerAtOne = p.Results.b_centerAtOne;
 explicitRate = p.Results.FrameRateHz;
+explicitDimNames = p.Results.DimNames;
+if ~isempty(explicitDimNames)
+    spec = sourceInfoFields();
+    if ~spec(strcmp({spec.field}, 'dimNames')).isValid(explicitDimNames)
+        error('normalizeBSLN:InvalidDimNames', ...
+            'DimNames must be a valid .dat axis layout, e.g. {''Y'',''X'',''T'',''E''}.');
+    end
+    explicitDimNames = cellstr(string(explicitDimNames(:).'));
+end
 
 if ~ismember(normalizationMode, {'recording','trial'})
     error('normalizeBSLN:InvalidNormalizationMode', ...
@@ -131,7 +151,7 @@ end
 
 if isnumeric(data)
     outData = iNormalizeArray(data, SaveFolder, normalizationMode, baselineMode, ...
-        b_centerAtOne, explicitRate);
+        b_centerAtOne, explicitRate, explicitDimNames);
     return
 end
 
@@ -229,6 +249,16 @@ info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/normalizeBS
             'Frame rate of the input data (Hz), injected from the data.', ...
             'kind', 'sourceInfo', ...
             'sourceField', 'frameRateHz', ...
+            'required', false);
+
+        info = PipelineManager.addInput( ...
+            info, ...
+            'DimNames', ...
+            'sourceInfo', ...
+            ['Axis layout of the input data, injected from the data; tells a ' ...
+             'single-trial event-split array (Y-X-T-E, E = 1) from continuous Y-X-T.'], ...
+            'kind', 'sourceInfo', ...
+            'sourceField', 'dimNames', ...
             'required', false);
 
         info = PipelineManager.addOutput( ...
@@ -379,7 +409,7 @@ end
 % =========================================================================
 % Helper: normalization of an in-memory Y-X-T or Y-X-T-E array
 % =========================================================================
-function outData = iNormalizeArray(data, SaveFolder, normalizationMode, baselineMode, b_centerAtOne, explicitRate)
+function outData = iNormalizeArray(data, SaveFolder, normalizationMode, baselineMode, b_centerAtOne, explicitRate, dimNames)
 %INORMALIZEARRAY Array in, array out; nothing is written to SaveFolder.
 
 if ~isa(data, 'single') || isempty(data) || ~(ndims(data) == 3 || ndims(data) == 4)
@@ -390,7 +420,10 @@ if ~isa(data, 'single') || isempty(data) || ~(ndims(data) == 3 || ndims(data) ==
 end
 
 [Ny, Nx, Nt, Ne] = size(data);
-hasE = ndims(data) == 4;
+% MATLAB drops a trailing singleton axis, so an event-split array with a single
+% trial (E = 1) arrives as Y-X-T; DimNames (injected by PipelineManager from
+% the data) tells it apart from continuous data.
+hasE = ndims(data) == 4 || (ndims(data) == 3 && isequal(dimNames, {'Y','X','T','E'}));
 
 if hasE && strcmp(normalizationMode, 'recording')
     ignoredNote = '';
@@ -406,12 +439,16 @@ end
 
 isTrialMode = strcmp(normalizationMode, 'trial');
 if isTrialMode && ~hasE
+    if isempty(dimNames)
+        reason = ['Its axis layout is unknown: pass ''DimNames'', {''Y'',''X'',''T'',''E''} ' ...
+            '(PipelineManager injects it) if it is a single event-split trial (E = 1).'];
+    else
+        reason = sprintf('Its axes are %s, i.e. continuous data.', strjoin(dimNames, '-'));
+    end
     error('normalizeBSLN:TrialModeRequiresEventSplit', ...
         ['Trial-mode normalization needs a Y-X-T-E array, but the input is Y-X-T (%s). ' ...
-         'MATLAB drops a trailing singleton axis, so an event-split array with a ' ...
-         'single trial (E = 1) arrives as Y-X-T; use a .dat file for that case. ' ...
-         'Continuous data must be split first with split_data_by_event.'], ...
-        mat2str(size(data)));
+         '%s Continuous data must be split first with split_data_by_event.'], ...
+        mat2str(size(data)), reason);
 end
 
 needsRate = isTrialMode || ~(ischar(baselineMode) || (isstring(baselineMode) && isscalar(baselineMode)));
