@@ -2350,6 +2350,10 @@ classdef PipelineManager < handle
                 end
             end
 
+            % Accepted layouts (optional declaration): a step whose .dat input
+            % will have axes it refuses is an error for that folder.
+            report = obj.addLayoutPreflightErrors(report);
+
             % umIT supports only single-precision .dat files: a file source
             % that is not single is an error for its own folder only (the
             % other folders still run, like any other folder preflight error).
@@ -13665,12 +13669,111 @@ classdef PipelineManager < handle
             rules = PipelineManager.metaEffects(node.info);
         end
 
-        function notes = updateMetaEffectNotes(~, notes, info, unresolved, node)
-            %UPDATEMETAEFFECTNOTES Record or clear the text saying which step removed a field.
+        function decls = nodeAcceptedLayouts(obj, node)
+            %NODEACCEPTEDLAYOUTS A step's accepted-layout declarations from its current pipelineInfo.
+            decls = struct('input', {}, 'layouts', {});
+            if ~isfield(node, 'info') || ~isstruct(node.info) || ~isfield(node.info, 'name')
+                return
+            end
+            if ~isempty(obj.funcList)
+                fIdx = find(strcmpi({obj.funcList.name}, char(string(node.info.name))), 1);
+                if ~isempty(fIdx)
+                    decls = PipelineManager.acceptedLayouts(obj.funcList(fIdx).info);
+                    return
+                end
+            end
+            decls = PipelineManager.acceptedLayouts(node.info);
+        end
+
+        function report = addLayoutPreflightErrors(obj, report)
+            %ADDLAYOUTPREFLIGHTERRORS Report steps whose .dat input will have axes they refuse.
+            %
+            %   For every step that declares accepted layouts (addAcceptedLayouts)
+            %   and every folder, the predicted axes of the data reaching the
+            %   declared input are compared with the accepted layouts. Unknown
+            %   axes (a UMT path, a run-time metaData value, no source) are never
+            %   an error. Each finding is an error of that folder
+            %   (report.folderErrors) and of the pipeline (report.errors).
+            for iNode = 1:numel(obj.nodes)
+                node = obj.nodes(iNode);
+                if ~isfield(node, 'kind') || ~strcmpi(node.kind, 'stream')
+                    continue
+                end
+                decls = obj.nodeAcceptedLayouts(node);
+                if isempty(decls)
+                    continue
+                end
+                stepName = '';
+                if isfield(node, 'info') && isfield(node.info, 'name')
+                    stepName = char(string(node.info.name));
+                end
+                for iDecl = 1:numel(decls)
+                    for iFolder = 1:numel(obj.SaveFolderList)
+                        folder = obj.SaveFolderList{iFolder};
+                        try
+                            [info, origin, deferred, notes] = ...
+                                obj.resolveInputSourceInfo(node, decls(iDecl).input, folder);
+                        catch
+                            continue
+                        end
+                        if deferred || ~isstruct(info) || ~isfield(info, 'dimNames') || ...
+                                isempty(info.dimNames) || isfield(notes, 'umtPath')
+                            continue
+                        end
+                        dims = cellstr(string(info.dimNames(:).'));
+                        if any(strcmp(decls(iDecl).layouts, strjoin(dims, '')))
+                            continue
+                        end
+                        accepted = cellfun(@(x) strjoin(num2cell(x), '-'), ...
+                            decls(iDecl).layouts, 'UniformOutput', false);
+                        if isfield(notes, 'axesFrom')
+                            source = notes.axesFrom;
+                        else
+                            source = origin;
+                        end
+                        msg = sprintf(['Step %d (%s): input "%s" will have axes %s, but this ' ...
+                            'step accepts only %s. The axes come from %s.'], ...
+                            node.id, stepName, decls(iDecl).input, strjoin(dims, '-'), ...
+                            strjoin(accepted, ' or '), source);
+                        report.errors{end+1} = msg;
+                        report.folderErrors(end+1) = struct('saveFolder', folder, 'message', msg);
+                    end
+                end
+            end
+        end
+
+        function tf = stepGivesOnlyUmt(obj, node)
+            %STEPGIVESONLYUMT True when every data output of a step is UMT data (no .dat layout).
+            tf = false;
+            if ~isfield(node, 'info') || ~isfield(node.info, 'outputs') || isempty(node.info.outputs)
+                return
+            end
+            nData = 0;
+            for k = 1:numel(node.info.outputs)
+                out = node.info.outputs(k);
+                if ~(isfield(out, 'isData') && ~isempty(out.isData) && logical(out.isData))
+                    continue
+                end
+                nData = nData + 1;
+                types = cellstr(string(obj.currentPortTypes(node, 'outputs', out.name, out.type)));
+                if ~isequal(types(:), {'ProcessedData'})
+                    return
+                end
+            end
+            tf = nData > 0;
+        end
+
+        function notes = updateMetaEffectNotes(~, notes, info, unresolved, node, applied)
+            %UPDATEMETAEFFECTNOTES Record or clear the text saying which step removed or changed a field.
             %
             %   A field a rule made unknown gets "removed by step N (name,
             %   parameter = value)"; a field that is known again after the
-            %   step loses its note.
+            %   step loses its note. A rule applied to dimNames also leaves
+            %   notes.axesFrom, "step N (name, parameter = value)", the step
+            %   that last changed the axes.
+            if nargin < 6
+                applied = struct();
+            end
             fieldsLocal = sourceInfoFields();
             stepName = '';
             if isfield(node, 'info') && isfield(node.info, 'name')
@@ -13775,6 +13878,18 @@ classdef PipelineManager < handle
                     if isfield(rec, 'fileName') && strlength(string(rec.fileName)) > 0
                         [info, origin] = localInfoFromFile(char(string(rec.fileName)));
                         if ~isempty(info)
+            if isfield(applied, 'dimNames')
+                detail = stepName;
+                when = applied.dimNames.when;
+                if ~isempty(when)
+                    whenValue = when{2};
+                    if isnumeric(whenValue) || islogical(whenValue)
+                        whenValue = mat2str(whenValue);
+                    end
+                    detail = sprintf('%s, %s = %s', stepName, when{1}, char(string(whenValue)));
+                end
+                notes.axesFrom = sprintf('step %d (%s)', node.id, detail);
+            end
                             return
                         end
                     end
@@ -13821,9 +13936,15 @@ classdef PipelineManager < handle
             if ~deferred
                 rules = obj.nodeMetaEffects(srcNode);
                 if ~isempty(rules)
-                    [info, unresolved] = PipelineManager.applyMetaEffects(rules, info, ...
+                    [info, unresolved, applied] = PipelineManager.applyMetaEffects(rules, info, ...
                         obj.buildParamsStruct(srcNode));
-                    notes = obj.updateMetaEffectNotes(notes, info, unresolved, srcNode);
+                    notes = obj.updateMetaEffectNotes(notes, info, unresolved, srcNode, applied);
+                end
+                % A step that gives only UMT data leaves no .dat layout to
+                % follow downstream: the axes are unknown from here on (the
+                % frame rate and exposure keep following the data).
+                if obj.stepGivesOnlyUmt(srcNode)
+                    notes.umtPath = true;
                 end
             end
 
@@ -16144,6 +16265,7 @@ classdef PipelineManager < handle
                 if isfield(p, 'allowed')
                     allowed = p.allowed;
                 else
+                PipelineManager.validateAcceptedLayouts(infoStruct, fcnName);
                     allowed = [];
                 end
 
@@ -17810,7 +17932,108 @@ classdef PipelineManager < handle
             end
         end
 
-        function [outInfo, unresolved] = applyMetaEffects(rules, inInfo, params)
+        function decls = acceptedLayouts(info)
+            %ACCEPTEDLAYOUTS A pipelineInfo's accepted-layout declarations (empty if none).
+            %
+            %   See addAcceptedLayouts. A struct array with fields input and
+            %   layouts (cellstr of axis-letter layouts).
+            decls = struct('input', {}, 'layouts', {});
+            if isstruct(info) && isscalar(info) && isfield(info, 'acceptedLayouts') && ...
+                    ~isempty(info.acceptedLayouts)
+                decls = info.acceptedLayouts;
+            end
+        end
+
+        function info = addAcceptedLayouts(info, inputName, layouts)
+            %ADDACCEPTEDLAYOUTS Declare the axis layouts a data input accepts (optional).
+            %
+            %   info = PipelineManager.addAcceptedLayouts(info, inputName, layouts)
+            %
+            %   Optional. A function that never calls it works as before and is
+            %   not checked. Declare it when the function refuses some .dat
+            %   layouts (it calls assertDatLayout), so that preflight can report
+            %   a step whose input will have other axes before anything runs.
+            %   The declaration only informs preflight; it does not change what
+            %   the function does. Keep it equal to the layouts the function
+            %   passes to assertDatLayout for that input.
+            %
+            %   INPUTNAME is a declared DATA input. LAYOUTS is a cellstr of
+            %   layouts written as axis letters, one per axis: {'YXT','YXTE'}
+            %   (Y-X-T and Y-X-T-E). Valid layouts are Y, X, then T, E, F in
+            %   that order. One call per input.
+            %
+            %   EXAMPLE
+            %       info = PipelineManager.addAcceptedLayouts(info, 'data', {'YXT', 'YXTE'});
+            %
+            %   Applies to .dat inputs only. Raises
+            %   Umitoolbox:PipelineManager:invalidAcceptedLayouts for an invalid
+            %   declaration.
+
+            arguments
+                info struct
+                inputName {mustBeTextScalar}
+                layouts
+            end
+
+            errId = 'Umitoolbox:PipelineManager:invalidAcceptedLayouts';
+            inputName = strtrim(char(string(inputName)));
+            if isempty(inputName)
+                error(errId, 'addAcceptedLayouts: the input name is empty.');
+            end
+            if ~(iscellstr(layouts) || isstring(layouts)) || isempty(layouts)
+                error(errId, ['addAcceptedLayouts: layouts must be a non-empty cellstr such ' ...
+                    'as {''YXT'', ''YXTE''} (input "%s").'], inputName);
+            end
+            layouts = cellstr(string(layouts(:))).';
+            specs = sourceInfoFields();
+            spec = specs(strcmp({specs.field}, 'dimNames'));
+            for k = 1:numel(layouts)
+                if isempty(layouts{k}) || ~spec.isValid(num2cell(layouts{k}))
+                    error(errId, ['addAcceptedLayouts: "%s" is not a valid layout for input "%s"; ' ...
+                        'use axis letters: Y, X, then T, E, F in that order.'], layouts{k}, inputName);
+                end
+            end
+            if numel(unique(layouts)) ~= numel(layouts)
+                error(errId, 'addAcceptedLayouts: input "%s" lists a layout twice.', inputName);
+            end
+            existing = PipelineManager.acceptedLayouts(info);
+            if ~isempty(existing) && any(strcmp({existing.input}, inputName))
+                error(errId, 'addAcceptedLayouts: input "%s" already has accepted layouts.', inputName);
+            end
+            entry = struct('input', inputName, 'layouts', {layouts});
+            if isempty(existing)
+                info.acceptedLayouts = entry;
+            else
+                info.acceptedLayouts(end+1) = entry;
+            end
+        end
+
+        function validateAcceptedLayouts(info, fcnName)
+            %VALIDATEACCEPTEDLAYOUTS Check that the declared inputs are DATA inputs of the function.
+            %
+            %   Raises Umitoolbox:PipelineManager:invalidAcceptedLayouts, naming
+            %   FCNNAME, for an input the function does not declare as DATA.
+            decls = PipelineManager.acceptedLayouts(info);
+            if isempty(decls)
+                return
+            end
+            dataNames = {};
+            if isfield(info, 'inputs') && ~isempty(info.inputs)
+                isDataMask = arrayfun(@(x) isfield(x, 'isData') && ~isempty(x.isData) && ...
+                    logical(x.isData), info.inputs);
+                dataNames = cellfun(@(x) char(string(x)), {info.inputs(isDataMask).name}, ...
+                    'UniformOutput', false);
+            end
+            for k = 1:numel(decls)
+                if ~any(strcmp(dataNames, decls(k).input))
+                    error('Umitoolbox:PipelineManager:invalidAcceptedLayouts', ...
+                        ['Function "%s": accepted layouts name "%s", which is not a declared ' ...
+                         'data input.'], char(string(fcnName)), decls(k).input);
+                end
+            end
+        end
+
+        function [outInfo, unresolved, applied] = applyMetaEffects(rules, inInfo, params)
             %APPLYMETAEFFECTS Predict the metadata of a step's output from its rules.
             %
             %   [OUTINFO, UNRESOLVED] = PipelineManager.applyMetaEffects(RULES,
@@ -17822,7 +18045,8 @@ classdef PipelineManager < handle
             %   unchanged. OUTINFO is [] when nothing is known afterwards.
             %   UNRESOLVED is a struct with one entry per field a rule made
             %   unknown (dropped, or a value that could not be determined),
-            %   each with fields effect and when.
+            %   each with fields effect and when. APPLIED has one entry, with
+            %   the same fields, for every field a rule was applied to.
 
             unresolved = struct();
             outInfo = inInfo;
@@ -17924,6 +18148,7 @@ classdef PipelineManager < handle
             dataNames = {};
             if isfield(info, 'inputs') && ~isempty(info.inputs)
                 isDataMask = arrayfun(@(x) isfield(x, 'isData') && ~isempty(x.isData) && ...
+            applied = struct();
                     logical(x.isData), info.inputs);
                 dataNames = cellfun(@(x) char(string(x)), {info.inputs(isDataMask).name}, ...
                     'UniformOutput', false);
@@ -17945,6 +18170,7 @@ classdef PipelineManager < handle
                 if ~isempty(srcIn) && ~any(strcmp(dataNames, srcIn))
                     error('Umitoolbox:PipelineManager:invalidSourceInfoDeclaration', ...
                         ['Function "%s": sourceInfo input "%s" names sourceInput "%s", ' ...
+                applied.(f) = struct('effect', rule.effect, 'when', {rule.when});
                          'which is not a declared data input (%s).'], fcnName, ...
                         char(string(d.name)), srcIn, strjoin(dataNames, ', '));
                 end

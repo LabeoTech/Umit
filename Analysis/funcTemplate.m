@@ -56,6 +56,16 @@ function outData = funcTemplate(data, SaveFolder, varargin)
 %   See help PipelineManager.addMetaEffect for the other forms ('map',
 %   'fromParameter', and 'when' for a rule that depends on a parameter).
 %
+%   Optional: if the function refuses some .dat layouts (it calls
+%   assertDatLayout, as below), it can declare the layouts it accepts with
+%   PipelineManager.addAcceptedLayouts, so that PipelineManager reports a
+%   step whose input will have other axes before the pipeline runs. Keep the
+%   declaration equal to the list passed to assertDatLayout. A function
+%   without it works exactly the same. For the Y-X-T and Y-X-T-E inputs
+%   accepted by this template's kind of function:
+%
+%       info = PipelineManager.addAcceptedLayouts(info, 'data', {'YXT', 'YXTE'});
+%
 %   When a copied function accepts a .dat filename, describe the file and
 %   check its layout before reading data or writing outputs, for example:
 %

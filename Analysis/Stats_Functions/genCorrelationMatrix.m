@@ -180,6 +180,10 @@ info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/genCorrelat
             'Generate and save SPC maps as a second UMT output file.', ...
             'kind', 'parameter', 'default', false, 'callType', 'namevalue');
 
+        % Optional: the .dat layouts this input accepts (see assertDatLayout), so that preflight
+        % can report a step whose input will have other axes before the run.
+        info = PipelineManager.addAcceptedLayouts(info, 'data', {'YXT'});
+
         info = PipelineManager.addOutput(info, 'outData', 'ProcessedData', ...
             'data', 'ROI correlation matrix UMT (kind roi).', ...
             default_Output, 1, 'isData', true);

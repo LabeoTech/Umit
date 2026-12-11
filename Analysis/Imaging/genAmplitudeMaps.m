@@ -190,6 +190,10 @@ info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/genAmplitud
         info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', 'value', 'YXE');
         info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped');
 
+        % Optional: the .dat layouts this input accepts (see assertDatLayout), so that preflight
+        % can report a step whose input will have other axes before the run.
+        info = PipelineManager.addAcceptedLayouts(info, 'data', {'YXTE'});
+
         info = PipelineManager.addOutput( ...
             info, ...
             'outData', ...
