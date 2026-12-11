@@ -237,12 +237,12 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunHemoCorrection
             info = HemoCorrection('pipelineInfo');
             testCase.verifyEqual(info.name, 'HemoCorrection');
             testCase.verifyFalse(info.legacyOpts);
-            testCase.verifyEqual(info.outputs(1).type, {'ImageTimeSeries', 'ProcessedData'});
+            testCase.verifyEqual(info.outputs(1).type, {'ImageTimeSeries'});
             testCase.verifyEqual(info.outputs(1).defOutfilename, 'hemoCorr_fluo.dat');
 
             dataInput = info.inputs(strcmp({info.inputs.name}, 'data'));
-            testCase.verifyTrue(all(ismember({'ImageTimeSeries', 'ProcessedData'}, ...
-                dataInput.type)));
+            testCase.verifyEqual(dataInput.type, {'ImageTimeSeries'}, ...
+                'UMT input is refused, so ProcessedData is not declared.');
 
             % The injected frame rate is the fluorescence one: it is taken
             % from the "data" input, never from a reference channel.

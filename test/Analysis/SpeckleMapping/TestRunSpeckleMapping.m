@@ -53,7 +53,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestRunSpeckleMapping
                 'The channel parameter was removed: the input is "data".');
 
             outIdx = strcmp({info.outputs.name}, 'outData');
-            testCase.verifyEqual(info.outputs(outIdx).type, {'ProcessedData'});
+            testCase.verifyEqual(info.outputs(outIdx).type, {'Image'}, ...
+                'The output is a Y-X .dat map: an image, not a UMT.');
             testCase.verifyEqual(info.outputs(outIdx).defOutfilename, 'speckleMap.dat');
         end
 

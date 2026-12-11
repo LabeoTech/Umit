@@ -124,15 +124,11 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestApplyDetrend < ma
                 outTypes = {outTypes};
             end
 
-            % 'ImageTimeSeriesByEvents' is not part of the current type
-            % taxonomy (no Analysis function declares it; siblings such as
-            % spatialGaussFilt.m use the same {Image,ImageTimeSeries,
-            % ProcessedData,UnknownDataType} set) -- only assert the types
-            % apply_detrend actually declares.
-            testCase.verifyTrue(ismember('ImageTimeSeries', dataTypes));
-            testCase.verifyTrue(ismember('ProcessedData', dataTypes));
-            testCase.verifyTrue(ismember('ImageTimeSeries', outTypes));
-            testCase.verifyTrue(ismember('ProcessedData', outTypes));
+            % The function takes and gives image time series (.dat or array,
+            % Y-X-T or Y-X-T-E) and refuses UMT input, so it declares neither
+            % ProcessedData (UMT) nor the UnknownDataType wildcard.
+            testCase.verifyEqual(dataTypes, {'ImageTimeSeries'});
+            testCase.verifyEqual(outTypes, {'ImageTimeSeries'});
         end
 
         function testArrayInputYXT(testCase)

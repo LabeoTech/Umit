@@ -102,7 +102,10 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenAmplitudeMaps 
             testCase.verifyTrue(info.inputs(dataInputIdx).supportsFile);
             testCase.verifyEqual(info.inputs(dataInputIdx).dataMode, 'file');
             testCase.verifyFalse(info.inputs(saveFolderIdx).isData);
-            testCase.verifyEqual(info.outputs(outIdx).type, {'ProcessedData'});
+            testCase.verifyEqual(info.inputs(dataInputIdx).type, {'ImageTimeSeries'}, ...
+                'The input is an event-split .dat image time series (UMT is not accepted).');
+            testCase.verifyEqual(info.outputs(outIdx).type, {'Image'}, ...
+                'The output is a Y-X-E .dat map set: an image, not a UMT.');
             testCase.verifyEqual(info.outputs(outIdx).defOutfilename, 'amplitudeMap.dat');
         end
 

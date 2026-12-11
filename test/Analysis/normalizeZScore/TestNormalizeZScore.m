@@ -123,10 +123,10 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestNormalizeZScore <
                 outTypes = {outTypes};
             end
 
-            testCase.verifyTrue(ismember('ImageTimeSeries', dataTypes));
-            testCase.verifyTrue(ismember('ProcessedData', dataTypes));
-            testCase.verifyTrue(ismember('ImageTimeSeries', outTypes));
-            testCase.verifyTrue(ismember('ProcessedData', outTypes));
+            % Image time series in and out; UMT input is refused, so neither
+            % ProcessedData nor the UnknownDataType wildcard is declared.
+            testCase.verifyEqual(dataTypes, {'ImageTimeSeries'});
+            testCase.verifyEqual(outTypes, {'ImageTimeSeries'});
         end
 
         function testArrayInput(testCase)

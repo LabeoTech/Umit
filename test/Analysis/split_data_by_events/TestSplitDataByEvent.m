@@ -375,7 +375,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestSplitDataByEvent 
             testCase.verifyEqual(dataInput.dataMode, 'file');
             testCase.verifyNumElements(info.outputs, 1);
             testCase.verifyEqual(info.outputs(1).defOutfilename, 'dataByEv.dat');
-            testCase.verifyEqual(info.outputs(1).type, {'ProcessedData'});
+            testCase.verifyEqual(info.outputs(1).type, {'ImageTimeSeries', 'ProcessedData'}, ...
+                'A .dat input gives a Y-X-T-E .dat image time series, a UMT input gives a UMT.');
         end
     end
 end
