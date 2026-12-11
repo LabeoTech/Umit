@@ -11055,49 +11055,74 @@ classdef PipelineManager < handle
                     return
                 end
 
-                dsKeys = obj.dataStore.keys;
+                % The data worth saving is what the failed step was fed:
+                % first its direct inputs, then any other unsaved data.
+                % A record qualifies when its data is in RAM or in a
+                % temporary file (a file-producing step such as
+                % apply_aggregate_function keeps its result only as a temp
+                % file, with no RAM value). Permanent files are already safe.
+                failedID = obj.nodes(failedStepIdx).id;
+                candidateKeys = {};
+                if ~isempty(obj.connections) && isfield(obj.connections, 'targetNodeID')
+                    inConn = obj.connections([obj.connections.targetNodeID] == failedID);
+                    for iConn = 1:numel(inConn)
+                        candidateKeys{end+1} = obj.makeKey( ...
+                            inConn(iConn).sourceNodeID, inConn(iConn).sourceOutputName); %#ok<AGROW>
+                    end
+                end
+                dsKeys = cellfun(@(k) char(string(k)), obj.dataStore.keys, 'UniformOutput', false);
+                candidateKeys = [candidateKeys, setdiff(dsKeys, candidateKeys, 'stable')];
+
                 recoveryKey = '';
                 recoveryRec = [];
+                recoveryStep = struct([]);
+                outMatch = [];
 
-                for iKey = 1:numel(dsKeys)
-                    keyTmp = char(string(dsKeys{iKey}));
+                for iKey = 1:numel(candidateKeys)
+                    keyTmp = candidateKeys{iKey};
+                    if ~obj.dataStore.isKey(keyTmp)
+                        continue
+                    end
                     recTmp = obj.dataStore(keyTmp);
 
-                    if isfield(recTmp,'ramValue') && ~isempty(recTmp.ramValue)
-                        recoveryKey = keyTmp;
-                        recoveryRec = recTmp;
-                        break
+                    hasRam = isfield(recTmp,'ramValue') && ~isempty(recTmp.ramValue);
+                    hasTempFile = isfield(recTmp,'isTemp') && logical(recTmp.isTemp) && ...
+                        isfield(recTmp,'fileName') && strlength(string(recTmp.fileName)) > 0 && ...
+                        isfile(char(string(recTmp.fileName)));
+                    if ~(hasRam || hasTempFile)
+                        continue
                     end
+
+                    % Only the primary "<stepID>:<outputName>" key of a data
+                    % output can be saved (not a file-name compatibility key).
+                    tok = regexp(keyTmp, '^(\d+):(.*)$', 'tokens', 'once');
+                    if isempty(tok)
+                        continue
+                    end
+                    srcStepIdx = obj.getNodeIndexByID(str2double(tok{1}));
+                    if isempty(srcStepIdx)
+                        continue
+                    end
+                    stepTmp = obj.nodes(srcStepIdx);
+                    if ~(isfield(stepTmp,'info') && isfield(stepTmp.info,'outputs') && ~isempty(stepTmp.info.outputs))
+                        continue
+                    end
+                    iMatch = find(strcmpi(arrayfun(@(o) char(string(o.name)), ...
+                        stepTmp.info.outputs, 'UniformOutput', false), char(string(tok{2}))), 1);
+                    if isempty(iMatch) || ~isfield(stepTmp.info.outputs(iMatch), 'defOutfilename') || ...
+                            isempty(stepTmp.info.outputs(iMatch).defOutfilename)
+                        continue
+                    end
+
+                    recoveryKey  = keyTmp;
+                    recoveryRec  = recTmp;
+                    recoveryStep = stepTmp;
+                    outMatch     = iMatch;
+                    srcOutName   = char(string(tok{2}));
+                    break
                 end
 
                 if isempty(recoveryKey)
-                    return
-                end
-
-                tok = regexp(recoveryKey, '^(\d+):(.*)$', 'tokens', 'once');
-                if isempty(tok)
-                    return
-                end
-
-                srcStepID  = str2double(tok{1});
-                srcOutName = char(string(tok{2}));
-                srcStepIdx = obj.getNodeIndexByID(srcStepID);
-                recoveryStep = obj.nodes(srcStepIdx);
-
-                outMatch = [];
-                if isfield(recoveryStep,'info') && isfield(recoveryStep.info,'outputs') && ~isempty(recoveryStep.info.outputs)
-                    for iOut = 1:numel(recoveryStep.info.outputs)
-                        if strcmpi(char(string(recoveryStep.info.outputs(iOut).name)), srcOutName)
-                            outMatch = iOut;
-                            break
-                        end
-                    end
-                end
-
-                if isempty(outMatch) || ...
-                        ~isfield(recoveryStep.info.outputs(outMatch), 'defOutfilename') || ...
-                        isempty(recoveryStep.info.outputs(outMatch).defOutfilename)
-                    recoveryStep = struct([]);
                     return
                 end
 
