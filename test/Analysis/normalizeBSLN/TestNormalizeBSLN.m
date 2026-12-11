@@ -129,19 +129,16 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestNormalizeBSLN < m
             testCase.verifyNumericEquivalent(single(loadData(out)), expected);
         end
 
-        function testDatRecordingNumericText(testCase)
-            % The pipeline GUI passes a single typed number as text.
+        function testNumericTextBaselineModeIsRefused(testCase)
+            % PipelineManager converts a single typed number to a number
+            % before the call, so the function itself only takes 'auto' or
+            % a numeric scalar.
             rawFile = fullfile(testCase.SaveFolder, 'green.dat');
-            rawData = single(loadData(rawFile));
-            freqHz = testCase.getFrameRateHz();
-            expected = testCase.expectedRecording(rawData, freqHz, 1.2, true);
 
-            out = normalizeBSLN(rawFile, testCase.SaveFolder, ...
+            testCase.verifyError(@() normalizeBSLN(rawFile, testCase.SaveFolder, ...
                 'normalizationMode', 'recording', ...
-                'baselineMode', '1.2', ...
-                'b_centerAtOne', true);
-
-            testCase.verifyNumericEquivalent(single(loadData(out)), expected);
+                'baselineMode', '1.2'), ...
+                'MATLAB:InputParser:ArgumentFailedValidation');
         end
 
         function testOutputKeepsTheInputRate(testCase)
