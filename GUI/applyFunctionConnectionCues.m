@@ -53,12 +53,30 @@ tree.UserData = state;
 end
 
 function tf = iNeedsRestyle(tree, names)
-%INEEDSRESTYLE True when the tree was rebuilt: its nodes carry no style yet.
+%INEEDSRESTYLE True when the styles no longer match the tree.
+%   Rebuilding the tree deletes its nodes but leaves their style rows, so a
+%   style that points to a deleted node, or fewer styled nodes than listed
+%   functions in the tree, means the nodes must be styled again.
 tf = false;
 if isempty(names)
     return
 end
-tf = isempty(tree.StyleConfigurations);
+cfg = tree.StyleConfigurations;
+nStyled = 0;
+for k = 1:height(cfg)
+    targets = cfg.TargetIndex{k};
+    if any(~isvalid(targets))
+        tf = true;
+        return
+    end
+    nStyled = nStyled + numel(targets);
+end
+nListed = 0;
+nodes = iFunctionNodes(tree);
+for k = 1:numel(nodes)
+    nListed = nListed + ismember(char(string(nodes(k).NodeData.name)), names);
+end
+tf = nStyled ~= nListed;
 end
 
 function nodes = iFunctionNodes(parent)

@@ -56,6 +56,31 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             testCase.verifyEqual(height(testCase.Tree.StyleConfigurations), 0);
         end
 
+        function aRebuiltTreeIsStyledAgain(testCase)
+            % populateFunctionTree deletes the nodes and creates new ones; the
+            % same cue must style the new nodes (the old style rows point to
+            % deleted nodes).
+            reasons = struct('name', {'B'}, 'reason', {'B cannot follow.'});
+            applyFunctionConnectionCues(testCase.Tree, reasons);
+            delete(testCase.Tree.Children);
+            category = uitreenode(testCase.Tree, 'Text', 'Category');
+            category.NodeData = struct('kind', 'category');
+            for name = {'A', 'B', 'C'}
+                node = uitreenode(category, 'Text', name{1});
+                node.NodeData = struct('kind', 'function', 'name', name{1});
+            end
+
+            applyFunctionConnectionCues(testCase.Tree, reasons);
+
+            cfg = testCase.Tree.StyleConfigurations;
+            valid = {};
+            for k = 1:height(cfg)
+                targets = cfg.TargetIndex{k};
+                valid = [valid, {targets(isvalid(targets)).Text}]; %#ok<AGROW>
+            end
+            testCase.verifyEqual(valid, {'B'});
+        end
+
         function theReasonBecomesTheTooltipWhileTheFunctionIsSelected(testCase)
             applyFunctionConnectionCues(testCase.Tree, ...
                 struct('name', {'B'}, 'reason', {'B cannot follow.'}));
@@ -93,12 +118,106 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             testCase.verifySubstring(reason, 'GSR accepts only image time-series data');
         end
 
-        function aFileSourceOrNoStepGreysNothing(testCase)
+        function aDatFileSourceGreysTheUmtOnlyFunctions(testCase)
+            % A .dat source is image data: the functions that need UMT data
+            % cannot follow it, and the image functions can.
             pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
             pm.addStep('GSR', 'input', 'green.dat');
             folderId = pm.nodes(strcmpi({pm.nodes.kind}, 'folder')).id;
-            testCase.verifyEmpty(pm.functionConnectionReasons(folderId));
+            reasons = pm.functionConnectionReasons(folderId);
+            names = {reasons.name};
+            testCase.verifyTrue(all(ismember({'calculateResponseFeatures', 'genVSM'}, names)));
+            testCase.verifyFalse(any(ismember({'GSR', 'normalizeBSLN', 'getDataFromROI', ...
+                'apply_aggregate_function'}, names)));
+            reason = reasons(strcmp(names, 'genVSM')).reason;
+            testCase.verifySubstring(reason, 'Cannot follow step "green.dat"');
+            testCase.verifySubstring(reason, 'genVSM accepts only UMT data');
+        end
+
+        function aFileSourceTakesTheTypeOfItsFormat(testCase)
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            [~, srcId] = pm.ensureFileSourceStep('green.dat');
+            node = pm.nodes([pm.nodes.id] == srcId);
+            testCase.verifyEqual(node.info.outputs(1).type, {'Image', 'ImageTimeSeries'});
+            % ... so a UMT-only function cannot be wired to it.
+            try
+                pm.addStep('calculateResponseFeatures', 'input', 'green.dat');
+                testCase.verifyFail('A .dat source must not feed a UMT-only function.');
+            catch exception
+                testCase.verifySubstring(exception.message, 'Incompatible types');
+            end
+        end
+
+        function aSavedFileSourceWithoutATypeGetsItOnLoad(testCase)
+            % A pipeline saved when file sources had no type: the source is
+            % "any data" and feeds a UMT-only step. Loading types the source
+            % from its format, so the connection is reported.
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            pm.addStep('normalizeBSLN', 'input', 'green.dat');
+            pipeFile = fullfile(fileparts(testCase.SaveFolder), 'old.pipe');
+            pm.savePipe(pipeFile);
+
+            loaded = load(pipeFile, 'pipeStruct', '-mat');
+            pipeStruct = loaded.pipeStruct;
+            isSource = strcmpi({pipeStruct.nodes.kind}, 'folder');
+            pipeStruct.nodes(isSource).info.outputs(1).type = {'UnknownDataType'};
+            idx = find(~isSource, 1);
+            for fieldName = {'name', 'tag'}
+                if isfield(pipeStruct.nodes, fieldName{1})
+                    pipeStruct.nodes(idx).(fieldName{1}) = strrep( ...
+                        char(string(pipeStruct.nodes(idx).(fieldName{1}))), ...
+                        'normalizeBSLN', 'calculateResponseFeatures');
+                end
+            end
+            pipeStruct.nodes(idx).info.name = 'calculateResponseFeatures';
+            if isfield(pipeStruct, 'savedFuncName')
+                saved = string(pipeStruct.savedFuncName(:));
+                saved(saved == "normalizeBSLN") = "calculateResponseFeatures";
+                pipeStruct.savedFuncName = saved;
+            end
+            save(pipeFile, 'pipeStruct', '-mat');
+
+            restored = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            restored.loadPipe(pipeFile);
+            report = restored.diagnosePipeline();
+            testCase.verifyFalse(report.isValid);
+            testCase.verifySubstring(strjoin(report.errors, ' | '), ...
+                'Step "green.dat" produces image data');
+            testCase.verifySubstring(strjoin(report.errors, ' | '), 'accepts only UMT data');
+            source = restored.nodes(strcmpi({restored.nodes.kind}, 'folder'));
+            testCase.verifyEqual(source.info.outputs(1).type, {'Image', 'ImageTimeSeries'});
+        end
+
+        function aUnknownStepGreysNothing(testCase)
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            pm.addStep('GSR', 'input', 'green.dat');
             testCase.verifyEmpty(pm.functionConnectionReasons(9999));
+        end
+
+        function withNothingSelectedTheEndsOfThePipelineDecide(testCase)
+            % Only the file source (for example right after clearing the
+            % pipeline): the UMT-only functions are greyed.
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            pm.ensureFileSourceStep('green.dat');
+            names = {pm.functionConnectionReasons([]).name};
+            testCase.verifyTrue(all(ismember({'calculateResponseFeatures', 'genVSM'}, names)));
+            testCase.verifyFalse(ismember('GSR', names));
+            testCase.verifyEqual({pm.functionConnectionReasons(NaN).name}, names);
+
+            % The end is now a UMT step: the image functions are greyed.
+            pm.addStep('getDataFromROI', 'input', 'green.dat');
+            names = {pm.functionConnectionReasons([]).name};
+            testCase.verifyTrue(ismember('GSR', names));
+            testCase.verifyFalse(ismember('calculateResponseFeatures', names));
+        end
+
+        function withSeveralEndsAFunctionIsGreyedOnlyWhenNoEndCanTakeIt(testCase)
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            pm.addStep('getDataFromROI', 'input', 'green.dat');   % ends in UMT
+            pm.addStep('GSR', 'input', 'green.dat');              % ends in image time series
+            names = {pm.functionConnectionReasons([]).name};
+            testCase.verifyFalse(ismember('GSR', names), 'the GSR end can take it');
+            testCase.verifyFalse(ismember('calculateResponseFeatures', names), 'the ROI end can take it');
         end
 
         function everyListedFunctionIsRefusedByWiring(testCase)

@@ -2495,9 +2495,54 @@ classdef PipelineManager < handle
         end
 
         function reasons = functionConnectionReasons(obj, nodeID)
-            %FUNCTIONCONNECTIONREASONS Functions that cannot take the output of a step, with the reason.
+            %FUNCTIONCONNECTIONREASONS Functions that cannot follow the selected step, or any end of the pipeline.
             %
-            %   REASONS = FUNCTIONCONNECTIONREASONS(OBJ, NODEID) lists the
+            %   REASONS = FUNCTIONCONNECTIONREASONS(OBJ, NODEID) as
+            %   functionConnectionReasonsForNode for step NODEID. With no
+            %   NODEID (empty or NaN: nothing selected) the candidates are the
+            %   ends of the pipeline, the steps and file sources with a data
+            %   output that no connection uses yet, which is where Add attaches a
+            %   new step. A function is then listed only when it cannot follow
+            %   any of them; the reason is the one for the first.
+            if nargin < 2 || isempty(nodeID) || any(isnan(nodeID))
+                reasons = struct('name', {}, 'reason', {});
+                if isempty(obj.nodes)
+                    return
+                end
+                used = [];
+                if ~isempty(obj.connections)
+                    used = [obj.connections.sourceNodeID];
+                end
+                candidates = [obj.nodes.id];
+                candidates = candidates(~ismember(candidates, used));
+                perNode = cell(1, 0);
+                for k = 1:numel(candidates)
+                    node = obj.nodes([obj.nodes.id] == candidates(k));
+                    if ~(isfield(node, 'kind') && any(strcmpi(node.kind, {'stream', 'folder'})) && ...
+                            isfield(node, 'info') && isfield(node.info, 'outputs') && ...
+                            ~isempty(node.info.outputs))
+                        continue
+                    end
+                    perNode{end+1} = obj.functionConnectionReasonsForNode(candidates(k)); %#ok<AGROW>
+                end
+                if isempty(perNode)
+                    return
+                end
+                names = {perNode{1}.name};
+                for k = 2:numel(perNode)
+                    names = intersect(names, {perNode{k}.name}, 'stable');
+                end
+                keep = ismember({perNode{1}.name}, names);
+                reasons = perNode{1}(keep);
+                return
+            end
+            reasons = obj.functionConnectionReasonsForNode(nodeID);
+        end
+
+        function reasons = functionConnectionReasonsForNode(obj, nodeID)
+            %FUNCTIONCONNECTIONREASONSFORNODE Functions that cannot take the output of a step, with the reason.
+            %
+            %   REASONS = FUNCTIONCONNECTIONREASONSFORNODE(OBJ, NODEID) lists the
             %   functions of the function list that have a data input but
             %   none that can take any data output of step NODEID, by the
             %   wiring rule (typesCompatible) applied to the declarations as
@@ -2516,7 +2561,8 @@ classdef PipelineManager < handle
                 return
             end
             node = obj.nodes(nodeIdx);
-            if ~isfield(node, 'kind') || ~strcmpi(node.kind, 'stream') || ...
+            % A step, or a file source (a 'folder' node with a data output).
+            if ~isfield(node, 'kind') || ~any(strcmpi(node.kind, {'stream', 'folder'})) || ...
                     ~isfield(node, 'info') || ~isfield(node.info, 'outputs') || isempty(node.info.outputs)
                 return
             end
@@ -3083,6 +3129,10 @@ classdef PipelineManager < handle
 
             % Ensure runtime fields exist and start clean
             obj.nodes = normalizeRuntimeFields(obj.nodes);
+
+            % File sources saved before they took a type from their format
+            % are typed as any data: give them the type of their format.
+            obj.refreshFileSourceTypes();
 
             % -------------------------------------------------------------
             % Structural validation
@@ -8339,6 +8389,19 @@ classdef PipelineManager < handle
             if isempty(filename)
                 error('PipelineManager:ensureFileSourceNode:InvalidFile', ...
                     'Invalid file name.');
+            end
+
+            % A source given without a type takes the type its file format can
+            % carry: a .umt file is UMT data; a .dat file is image data
+            % (with or without a T axis). The layout inside a .dat is not
+            % known here, so it stays a union; consumers refine it through
+            % the metadata checks.
+            if isequal(semanticType, {'UnknownDataType'})
+                if strcmpi(ext, '.umt')
+                    semanticType = {'ProcessedData'};
+                elseif strcmpi(ext, '.dat')
+                    semanticType = {'Image', 'ImageTimeSeries'};
+                end
             end
 
             % Only data files (.dat/.umt) can be pipeline sources. Companion
@@ -13667,6 +13730,42 @@ classdef PipelineManager < handle
                 end
             end
             rules = PipelineManager.metaEffects(node.info);
+        end
+
+        function refreshFileSourceTypes(obj)
+            %REFRESHFILESOURCETYPES Type the file sources of a loaded pipeline from their format.
+            %
+            %   A FileSource node saved with the UnknownDataType wildcard gets
+            %   the type its file format carries (.umt: ProcessedData; .dat:
+            %   Image and ImageTimeSeries), as a source created now does, and
+            %   the connections leaving it cache the same types. A source
+            %   with an explicit type, or of another format, is left alone.
+            for iNode = 1:numel(obj.nodes)
+                node = obj.nodes(iNode);
+                if ~isfield(node, 'kind') || ~strcmpi(node.kind, 'folder') || ...
+                        ~isfield(node, 'info') || ~isfield(node.info, 'outputs') || ...
+                        isempty(node.info.outputs) || ~isfield(node, 'name')
+                    continue
+                end
+                out = node.info.outputs(1);
+                if ~isfield(out, 'type') || ~isequal(cellstr(string(out.type(:))), {'UnknownDataType'})
+                    continue
+                end
+                [~, ~, ext] = fileparts(char(string(node.name)));
+                if strcmpi(ext, '.umt')
+                    newTypes = {'ProcessedData'};
+                elseif strcmpi(ext, '.dat')
+                    newTypes = {'Image', 'ImageTimeSeries'};
+                else
+                    continue
+                end
+                obj.nodes(iNode).info.outputs(1).type = newTypes;
+                for iConn = 1:numel(obj.connections)
+                    if obj.connections(iConn).sourceNodeID == node.id
+                        obj.connections(iConn).sourceOutputType = newTypes;
+                    end
+                end
+            end
         end
 
         function decls = nodeAcceptedLayouts(obj, node)
