@@ -2490,6 +2490,74 @@ classdef PipelineManager < handle
             availability.known = availability.nFolders > 0;
         end
 
+        function reasons = functionConnectionReasons(obj, nodeID)
+            %FUNCTIONCONNECTIONREASONS Functions that cannot take the output of a step, with the reason.
+            %
+            %   REASONS = FUNCTIONCONNECTIONREASONS(OBJ, NODEID) lists the
+            %   functions of the function list that have a data input but
+            %   none that can take any data output of step NODEID, by the
+            %   wiring rule (typesCompatible) applied to the declarations as
+            %   they are now. REASONS is a struct array with fields name and
+            %   reason (plain text). It is empty when NODEID is not a step
+            %   with data outputs, because then nothing can be said. A
+            %   function without a data input is never listed: it does not
+            %   take data from a step.
+
+            reasons = struct('name', {}, 'reason', {});
+            if isempty(obj.nodes) || isempty(obj.funcList)
+                return
+            end
+            nodeIdx = find([obj.nodes.id] == nodeID, 1);
+            if isempty(nodeIdx)
+                return
+            end
+            node = obj.nodes(nodeIdx);
+            if ~isfield(node, 'kind') || ~strcmpi(node.kind, 'stream') || ...
+                    ~isfield(node, 'info') || ~isfield(node.info, 'outputs') || isempty(node.info.outputs)
+                return
+            end
+
+            outTypes = {};
+            for k = 1:numel(node.info.outputs)
+                out = node.info.outputs(k);
+                if isfield(out, 'isData') && ~isempty(out.isData) && logical(out.isData)
+                    portTypes = obj.currentPortTypes(node, 'outputs', out.name, out.type);
+                    outTypes{end+1} = cellstr(string(portTypes)); %#ok<AGROW>
+                end
+            end
+            if isempty(outTypes)
+                return
+            end
+
+            for iFunc = 1:numel(obj.funcList)
+                info = obj.funcList(iFunc).info;
+                if ~isfield(info, 'inputs') || isempty(info.inputs)
+                    continue
+                end
+                isData = arrayfun(@(x) isfield(x, 'isData') && ~isempty(x.isData) && ...
+                    logical(x.isData), info.inputs);
+                if ~any(isData)
+                    continue
+                end
+                inTypes = arrayfun(@(x) {cellstr(string(x.type))}, info.inputs(isData));
+                accepted = false;
+                for iOut = 1:numel(outTypes)
+                    for iIn = 1:numel(inTypes)
+                        accepted = accepted || ...
+                            PipelineManager.typesCompatible(outTypes{iOut}, inTypes{iIn});
+                    end
+                end
+                if accepted
+                    continue
+                end
+                reasons(end+1) = struct('name', char(string(obj.funcList(iFunc).name)), ...
+                    'reason', sprintf('Cannot follow step "%s": it produces %s, but %s accepts only %s.', ...
+                    char(string(node.name)), PipelineManager.describeDataTypes(outTypes{1}), ...
+                    char(string(obj.funcList(iFunc).name)), ...
+                    PipelineManager.describeDataTypes(inTypes{1}))); %#ok<AGROW>
+            end
+        end
+
         function varargout = diagnosePipeline(obj, varargin)
             %DIAGNOSEPIPELINE Build and optionally print a full pipeline diagnostic report.
             %
