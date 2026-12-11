@@ -233,13 +233,25 @@ classdef PipelineManager < handle
 
                     thisRawFolder = char(string(rawFolderListNormalized{iRF}));
 
+                    % "Missing" is the deliberate "no RawFolder" marker
+                    % (e.g. a row set to "Not needed"), not an error.
+                    if strcmpi(strtrim(thisRawFolder), 'Missing')
+                        rawFolderListNormalized{iRF} = 'Missing';
+                        continue
+                    end
+
                     if isempty(strtrim(thisRawFolder)) || ~isfolder(thisRawFolder)
 
                         if isempty(strtrim(thisRawFolder))
-                            invalidRawDisplay(end+1,1) = "<empty>"; %#ok<AGROW>
+                            rawShown = "<empty>";
                         else
-                            invalidRawDisplay(end+1,1) = string(thisRawFolder); %#ok<AGROW>
+                            rawShown = string(thisRawFolder);
                         end
+
+                        % Name the SaveFolder the bad RawFolder belongs to
+                        invalidRawDisplay(end+1,1) = ...
+                            "  " + saveFolderListNormalized{iRF} + ...
+                            newline + "      RawFolder: " + rawShown; %#ok<AGROW>
 
                         rawFolderListNormalized{iRF} = 'Missing';
                         continue
@@ -250,10 +262,11 @@ classdef PipelineManager < handle
                 end
 
                 if ~isempty(invalidRawDisplay)
-                    msg_char = repmat('\n%s',1,numel(invalidRawDisplay));
-                    warning(['The following Raw Folder(s) are invalid and were replaced by "Missing":' msg_char ...
-                        '\nAny SaveFolder item whose pipeline requires RawFolder input will be skipped during execution.'], ...
-                        invalidRawDisplay{:});
+                    warning('Umitoolbox:PipelineManager:invalidRawFolder', '%s', ...
+                        char("RawFolder not found for " + numel(invalidRawDisplay) + ...
+                        " SaveFolder(s); set to ""Missing"":" + newline + ...
+                        strjoin(invalidRawDisplay, newline) + newline + ...
+                        "Items whose pipeline requires RawFolder input will be skipped during execution."));
                 end
             end
 
