@@ -234,6 +234,11 @@ info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', 'value', 'YXE');
 info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped');</code></pre>
 <p>The declaration only informs the check before the run. It never changes what your function writes, so keep it in agreement with the header your function saves.</p>
 
+<h3 id="ram-factor">Telling PipelineManager how much RAM your function needs (optional)</h3>
+<p>In <em>Auto</em> mode PipelineManager loads a step's input into memory only when enough RAM is free. Without a declaration it assumes your function needs about twice the size of the input file (the <em>Data size multiplier</em> of <em>Execution &gt; Advanced RAM Settings</em>). If you have measured your function, declare the real figure with the optional <samp>'ramFactor'</samp> argument of <samp>createPipelineInfo</samp>:</p>
+<pre><code>info = PipelineManager.createPipelineInfo('myFilter', ...
+    'Filter the image time series.', 'ramFactor', 3);</code></pre>
+<p>The value is the peak memory of your function, as a multiple of the size of the input <samp>.dat</samp> file, when the input is handed over as an in-memory array (the input itself counts). For example <samp>3</samp> means that a 10 GB file needs about 30 GB of free RAM. Measure it on files of several sizes, round it up to the next 0.5, and declare only what the function needs: PipelineManager adds its own safety margin. It must be a positive finite number, and it applies to each data input of the function. If you leave it out, nothing changes and the default multiplier is used. A function that handles large files in chunks plans its chunks with <samp>calculateMaxChunkSize</samp>; give that function the same measured factor for one chunk.</p>
 <h3 id="reading-and-writing-dat-files">Reading and writing .dat files</h3>
 <p>A <samp>.dat</samp> file begins with a header that describes its contents, so it must not be opened with <samp>fopen</samp>, <samp>fread</samp>, <samp>fseek</samp>, or <samp>memmapfile</samp>. Use only the following functions:</p>
 <table><tr><th>Task</th><th>Function</th></tr>

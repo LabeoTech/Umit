@@ -17,8 +17,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerRa
     properties (Constant)
         % Functions allowed without a ramFactor, with the reason.
         RamFactorAllowlist = { ...
-            'HemoCorrection',   'not measured yet: the RAM benchmark needs multi-illumination fixtures'; ...
-            'genRetinotopyMaps', 'not measured yet: the RAM benchmark needs retinotopy fixtures'}
+            'HemoCorrection',   'not measured yet: benchmark fixtures exist, the measurement is pending'; ...
+            'genRetinotopyMaps', 'not measured yet: benchmark fixtures exist, the measurement is pending'}
     end
 
     methods (TestClassSetup)
