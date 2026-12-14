@@ -132,8 +132,11 @@ error('spatialGaussFilt:UnsupportedInputType', ...
 % Local pipeline info
 % =========================================================================
     function info = localPipelineInfo()
+        % ramFactor 2.5: peak RAM in RAM mode was 2.24x the input file, linear from
+        % 0.25 to 19 GiB (RAM benchmark 2026-12-13), rounded up to 0.5.
         info = PipelineManager.createPipelineInfo(mfilename, ...
-            'Apply a spatial Gaussian filter to image data.');
+            'Apply a spatial Gaussian filter to image data.', ...
+            'ramFactor', 2.5);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/spatialGaussFilt.html');
 
         info.version = '1.0.0';
@@ -240,7 +243,10 @@ cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 % frames), the zero-filled copy, and the filtered output.
 frameBytes = Ny * Nx * getByteSize('single');
 totalBytes = frameBytes * Nt;
-nChunks = calculateMaxChunkSize(totalBytes, 4, 0.1);
+% Measured 2.22x in file mode with the whole file in one chunk (RAM benchmark
+% 2026-12-13), rounded up to 0.5.
+chunkPeakFactor = 2.5;
+nChunks = calculateMaxChunkSize(totalBytes, chunkPeakFactor);
 chunkFrames = ceil(Nt / nChunks);
 nChunks = ceil(Nt / chunkFrames);
 fprintf('Spatial Gaussian filter: %d frame(s) in %d chunk(s)\n', Nt, nChunks);

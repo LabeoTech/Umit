@@ -260,9 +260,19 @@ disp('Finished Speckle Mapping.')
     % =====================================================================
     function info = localPipelineInfo()
 
+        % ramFactor 6.5: a conservative single factor (maintainer decision
+        % 2026-12-14; the measured 2 GiB point, 6.1x, rounded up to 0.5). The
+        % RAM-mode peak is not proportional to the input (RAM benchmark
+        % 2026-12-13): 12.2 GB at 2 GiB (6.1x), 17.9 GB at 4.8 GiB (3.6x), 20.4 GB
+        % at 7.2 GiB (2.7x), 25.5 GB at 13.3 GiB (1.9x), so it over-estimates
+        % larger inputs and sends them to file mode, where the peak is about 1.0x.
+        % The function re-plans its chunks from the RAM that is free once the
+        % input is loaded. TODO: a dedicated benchmark over many sizes and modes
+        % (see the RAM task) may replace this single number.
         info = PipelineManager.createPipelineInfo( ...
             mfilename, ...
-            'Compute mean speckle contrast (std / mean) maps.');
+            'Compute mean speckle contrast (std / mean) maps.', ...
+            'ramFactor', 6.5);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/SpeckleMapping.html');
         info.version = '5.0.0';
 

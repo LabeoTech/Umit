@@ -123,10 +123,13 @@ error('normalizeZScore:UnsupportedInputType', ...
 % Local pipeline info
 % =========================================================================
     function info = localPipelineInfo()
+        % ramFactor 2.5: peak RAM in RAM mode was 2.25x the input file, linear from
+        % 0.25 to 19 GiB (RAM benchmark 2026-12-13), rounded up to 0.5.
         info = PipelineManager.createPipelineInfo(mfilename, ...
             ['Normalize image time-series data to zero mean and unit ' ...
              'standard deviation along the time dimension, per event ' ...
-             'instance for event-split data.']);
+             'instance for event-split data.'], ...
+            'ramFactor', 2.5);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/normalizeZScore.html');
 
         info.version = '1.0.0';
@@ -213,7 +216,10 @@ slabOut = spatialSlabIO('create', tmpFile, ...
 cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 
 totalBytes = Ny * Nx * Nt * Ne * getByteSize('single');
-nChunks = calculateMaxChunkSize(totalBytes, 2);
+% Measured 2.24x in file mode with the whole file in one chunk (RAM benchmark
+% 2026-12-13), rounded up to 0.5.
+chunkPeakFactor = 2.5;
+nChunks = calculateMaxChunkSize(totalBytes, chunkPeakFactor);
 chunkX = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkX);
 

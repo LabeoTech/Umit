@@ -185,7 +185,10 @@ end
 [~, tifName, tifExt] = fileparts(filePath);
 cleanupWriter = onCleanup(@() iCloseWriter(writer));
 
-nBlocks = calculateMaxChunkSize(double(Ny) * Nx * nFrames * 4, 2, 0.1);
+% Measured 1.98x in file mode with the whole file in one chunk (RAM benchmark
+% 2026-12-13), rounded up to 0.5.
+chunkPeakFactor = 2.0;
+nBlocks = calculateMaxChunkSize(double(Ny) * Nx * nFrames * 4, chunkPeakFactor);
 framesPerBlock = max(1, ceil(nFrames / nBlocks));
 nBlocks = ceil(nFrames / framesPerBlock);
 

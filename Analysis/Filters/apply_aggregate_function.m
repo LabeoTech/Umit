@@ -442,7 +442,10 @@ end
 slabOut = spatialSlabIO('create', tmpFile, datHeaderFromInfo(meta, outStem, hdrOpts{:}));
 cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 
-nChunks = calculateMaxChunkSize(double(nX) * bytesPerX, 1.5, 0.2);
+% Measured 1.99x in file mode with the whole file in one chunk (RAM benchmark
+% 2026-12-13), rounded up to 0.5.
+chunkPeakFactor = 2.0;
+nChunks = calculateMaxChunkSize(double(nX) * bytesPerX, chunkPeakFactor);
 chunkX = max(1, ceil(nX / nChunks));
 nChunks = ceil(nX / chunkX);
 

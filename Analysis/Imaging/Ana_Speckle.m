@@ -155,9 +155,12 @@ end
 fprintf('Finished Ana_Speckle.\n');
 
     function info = localPipelineInfo()
+        % ramFactor 4.0: peak RAM in RAM mode was 3.99x the input file, linear from
+        % 0.25 to 11 GiB (RAM benchmark 2026-12-13), rounded up to 0.5.
         info = PipelineManager.createPipelineInfo( ...
             'Ana_Speckle', ...
-            'Calculate blood-flow maps from speckle data.');
+            'Calculate blood-flow maps from speckle data.', ...
+            'ramFactor', 4.0);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/Ana_Speckle.html');
         info.version = '3.0.0';
 
@@ -294,7 +297,10 @@ end
 
 % Pass 3: temporal median filter in X chunks
 fW = ceil(0.5 * tFreq);
-nChunks = calculateMaxChunkSize(ny * nx * nt * getByteSize('single'), 2);
+% Peak RAM of one pass as a multiple of its bytes: measured 3.0x in file mode with
+% the whole file in one chunk (RAM benchmark 2026-12-13).
+chunkPeakFactor = 3.0;
+nChunks = calculateMaxChunkSize(ny * nx * nt * getByteSize('single'), chunkPeakFactor);
 chunkX = ceil(nx / nChunks);
 nChunks = ceil(nx / chunkX);
 

@@ -139,8 +139,11 @@ error('apply_detrend:UnsupportedInputType', ...
 % Local pipeline info
 % =========================================================================
     function info = localPipelineInfo()
+        % ramFactor 3.0: peak RAM in RAM mode was 2.99x the input file, linear from
+        % 0.25 to 14.5 GiB (RAM benchmark 2026-12-13), rounded up to 0.5.
         info = PipelineManager.createPipelineInfo(mfilename, ...
-            'Apply linear detrending along the time dimension.');
+            'Apply linear detrending along the time dimension.', ...
+            'ramFactor', 3.0);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/apply_detrend.html');
 
         info.version = '1.0.0';
@@ -344,7 +347,10 @@ cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 
 % Peak memory of a slab: the slab, the detrended copy, and the trend and
 % difference temporaries of the 2-D algorithm.
-nChunks = calculateMaxChunkSize(Nx * Ny * Nt * Ne * 4, 4, 0.3);
+% Measured 3.99x in file mode with the whole file in one chunk (RAM benchmark
+% 2026-12-13).
+chunkPeakFactor = 4.0;
+nChunks = calculateMaxChunkSize(Nx * Ny * Nt * Ne * 4, chunkPeakFactor);
 chunkX = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkX);
 

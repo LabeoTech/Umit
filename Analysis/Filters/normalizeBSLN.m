@@ -182,10 +182,13 @@ outData = iNormalizeDatFile(dataFile, SaveFolder, default_Output, normalizationM
     baselineMode, b_centerAtOne, explicitRate);
 
     function info = localPipelineInfo()
+        % ramFactor 2.0: peak RAM in RAM mode was 2.01x the input file, linear from
+        % 0.25 to 21.5 GiB (RAM benchmark 2026-12-13), within 1% of 2.0.
         info = PipelineManager.createPipelineInfo(mfilename, ...
             ['Normalize image data by baseline (DeltaR/R0): Y-X-T and event-split ' ...
              'Y-X-T-E data in (.dat file or in-memory array), the same kind of ' ...
-             'output with the same axes out.']);
+             'output with the same axes out.'], ...
+            'ramFactor', 2.0);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/normalizeBSLN.html');
         info.version = '2.0.0';
 
@@ -346,7 +349,10 @@ slabOut = spatialSlabIO('create', tmpFile, ...
 cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 
 % Peak memory of a slab: the slab, the normalized copy, and a temporary.
-nChunks = calculateMaxChunkSize(double(Ny) * Nx * Nt * Ne * 4, 3, 0.2);
+% Measured 2.0x in file mode with the whole file in one chunk (RAM benchmark
+% 2026-12-13).
+chunkPeakFactor = 2.0;
+nChunks = calculateMaxChunkSize(double(Ny) * Nx * Nt * Ne * 4, chunkPeakFactor);
 chunkX = max(1, ceil(Nx / nChunks));
 nChunks = ceil(Nx / chunkX);
 

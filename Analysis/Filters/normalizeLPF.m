@@ -235,8 +235,11 @@ error('normalizeLPF:UnsupportedInputType', ...
 % Local pipeline info
 % =========================================================================
     function info = localPipelineInfo()
+        % ramFactor 2.5: peak RAM in RAM mode was 2.28x the input file, linear from
+        % 0.25 to 19 GiB (RAM benchmark 2026-12-13), rounded up to 0.5.
         info = PipelineManager.createPipelineInfo(mfilename, ...
-            'Normalize image data by low-pass filtering.');
+            'Normalize image data by low-pass filtering.', ...
+            'ramFactor', 2.5);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/normalizeLPF.html');
 
         info.version = '2.0.0';
@@ -437,11 +440,12 @@ fprintf('normalizeLPF (file mode)\n');
 slabIn = spatialSlabIO('open', inFile, 'Info', fMetaData);
 cIn = onCleanup(@() spatialSlabIO('close', slabIn));
 
-if bExpFit
-    nChunks = calculateMaxChunkSize(prod(storedSize) * getByteSize(dataType), 2, .3);
-else
-    nChunks = calculateMaxChunkSize(prod(storedSize) * getByteSize(dataType), 1, .3);
-end
+% Peak RAM of one pass as a multiple of its bytes. Without the exponential fit
+% (the default) it was measured at 2.0x in file mode with the whole file in one
+% chunk (RAM benchmark 2026-12-13; the previous value was 1). The exponential-fit
+% branch (previous value 2) has not been measured; it shares this factor.
+chunkPeakFactor = 2.0;
+nChunks = calculateMaxChunkSize(prod(storedSize) * getByteSize(dataType), chunkPeakFactor);
 chunkX = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkX);
 if hasEvents

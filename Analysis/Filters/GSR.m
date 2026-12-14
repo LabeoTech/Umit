@@ -123,9 +123,12 @@ disp('Finished GSR.');
 
         allowedUseMask = [true, false];
 
+        % ramFactor 5.0: peak RAM in RAM mode was 4.99x the input file, linear from
+        % 0.25 to 8.8 GiB (RAM benchmark 2026-12-13), rounded up to 0.5.
         info = PipelineManager.createPipelineInfo( ...
             mfilename, ...
-            'Perform Global Signal Regression on image time series.');
+            'Perform Global Signal Regression on image time series.', ...
+            'ramFactor', 5.0);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/GSR.html');
 
         info = PipelineManager.addInput( ...
@@ -293,7 +296,10 @@ if any(strcmp(cellstr(string(metaData.dimNames)), 'E'))
 end
 
 dataBytes = Ny * Nx * Nt * Ne * 4;
-nChunks = calculateMaxChunkSize(dataBytes, 3, .1);
+% Peak RAM of one pass over the file as a multiple of its bytes: measured 5.0x
+% in file mode with the whole file in one chunk (RAM benchmark 2026-12-13).
+chunkPeakFactor = 5.0;
+nChunks = calculateMaxChunkSize(dataBytes, chunkPeakFactor);
 
 chunkSizePixels = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkSizePixels);
