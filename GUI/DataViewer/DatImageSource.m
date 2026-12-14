@@ -49,7 +49,7 @@ classdef DatImageSource < handle
 %
 %   Notes:
 %       - loadMetaData must be available on the MATLAB path.
-%       - queryRAM must be available on the MATLAB path.
+%       - calculateUsableRAM (which reads queryRAM) must be available on the MATLAB path.
 %       - Data are assumed to be written in MATLAB column-major order.
 
     properties (SetAccess = private)
@@ -1053,19 +1053,16 @@ classdef DatImageSource < handle
         function [nYCache, nXCache] = estimateCacheSize(obj)
             %ESTIMATECACHESIZE Estimate largest safe XY cache block.
 
-            [availBytes, totalBytes] = queryRAM();
+            % Usable RAM is defined once, in calculateUsableRAM (shared with the
+            % chunk planner); this class only chooses its own reserve and the
+            % fraction of it given to the cache.
+            usableBytes = calculateUsableRAM(obj.RAMoverhead, obj.MaxUsableRAMFraction);
 
-            if isempty(availBytes) || isempty(totalBytes)
+            if isempty(usableBytes)
                 % Conservative fallback when OS RAM query fails.
                 budgetBytes = 512 * 1024^2;
             else
-                usableBytes = min(double(availBytes), ...
-                    double(totalBytes) * obj.MaxUsableRAMFraction);
-
-                usableBytes = usableBytes - double(totalBytes) * obj.RAMoverhead;
-                usableBytes = max(0, usableBytes);
-
-                budgetBytes = usableBytes * obj.CacheRAMFraction;
+                budgetBytes = max(0, usableBytes) * obj.CacheRAMFraction;
             end
 
             if ~isempty(obj.MaxCacheBytes)

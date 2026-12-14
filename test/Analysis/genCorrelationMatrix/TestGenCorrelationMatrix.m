@@ -139,18 +139,32 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
         end
 
         function testStreamingAcrossSlabsMatchesReference(testCase)
-            % 32 x 64 x 4096 single (34 MB) exceeds the 128 MB slab budget
-            % once the working-copy factor is applied, so the SPC run reads
-            % two slabs, and the T ROI straddles the slab boundary (columns
-            % 42|43). Runs without SPC read only the ROI columns, which are
-            % not contiguous.
+            % 32 x 64 x 4096 single (34 MB). The slab width comes from
+            % calculateMaxChunkSize, so the RAM is injected: with 300 MiB total
+            % and 250 MiB available the usable RAM is 150 MiB, less than the
+            % 192 MiB the SPC run plans (6 x 32 MiB), so that run reads two slabs
+            % of 32 columns, and the T ROI straddles the slab boundary (columns
+            % 32|33). Runs without SPC read only the ROI columns, which are
+            % not contiguous and fit in one slab.
+            testCase.assumeEqual(computer, 'PCWIN64', ...
+                'RAM injection relies on shadowing the PCWIN64 memory() built-in.');
+            mocksFolder = fullfile(fileparts(fileparts(fileparts(fileparts( ...
+                mfilename('fullpath'))))), 'test', 'subFunc', 'calculateMaxChunkSize', 'mocks');
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(mocksFolder));
+            testCase.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture( ...
+                'UMIT_TEST_MOCK_MEMORY_MODE', 'fixed'));
+            testCase.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture( ...
+                'UMIT_TEST_MOCK_MEMORY_TOTAL', num2str(300 * 2^20, '%d')));
+            testCase.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture( ...
+                'UMIT_TEST_MOCK_MEMORY_AVAILABLE', num2str(250 * 2^20, '%d')));
+
             imageSizeYX = [32 64];
             Nt = 4096;
             stream = RandStream('mt19937ar', 'Seed', 11);
             imgData = randn(stream, [imageSizeYX, Nt], 'single') + ...
                 0.5 * randn(stream, [1 1 Nt], 'single');
 
-            maskT = false(imageSizeYX); maskT(10:11, 42:43) = true;
+            maskT = false(imageSizeYX); maskT(10:11, 32:33) = true;
             rois = [iMakeSinglePixelROIStruct('S1', imageSizeYX, [3 5]), ...
                     iMakeSinglePixelROIStruct('S2', imageSizeYX, [20 60]), ...
                     iMakeROIStructFromMask('T', maskT)];
@@ -160,7 +174,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
             trace = @(y, x) double(squeeze(imgData(y, x, :)));
             sigS1 = trace(3, 5);
             sigS2 = trace(20, 60);
-            tPixels = [trace(10, 42), trace(11, 42), trace(10, 43), trace(11, 43)];
+            tPixels = [trace(10, 32), trace(11, 32), trace(10, 33), trace(11, 33)];
 
             iS1 = 1; iS2 = 2; iT = 3;
 
@@ -186,8 +200,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
 
             spc = load(fullfile(saveFolder, spcFile), '-mat');
             testCase.verifyEqual(double(spc.data.S1.value(3, 5)), 1, 'AbsTol', 1e-4);
-            testCase.verifyEqual(double(spc.data.S1.value(10, 43)), ...
-                corr(sigS1, trace(10, 43)), 'AbsTol', 1e-4);
+            testCase.verifyEqual(double(spc.data.S1.value(10, 33)), ...
+                corr(sigS1, trace(10, 33)), 'AbsTol', 1e-4);
             testCase.verifyEqual(double(spc.data.S2.value(32, 64)), ...
                 corr(sigS2, trace(32, 64)), 'AbsTol', 1e-4);
             testCase.verifyEqual(double(spc.data.S2.value(1, 1)), ...

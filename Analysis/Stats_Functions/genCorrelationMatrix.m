@@ -39,8 +39,9 @@ function [outData, spcFile] = genCorrelationMatrix(data, SaveFolder, varargin)
 %       - ROI files are read through loadROIFile(...), which migrates and
 %         validates the current UMIT .roi schema. Pre-.roi ROI files are
 %         not supported.
-%       - The .dat file is streamed in X slabs sized for a fixed 128 MB
-%         budget; the recording is never loaded whole. 'centroid_vs_centroid'
+%       - The .dat file is streamed in X slabs whose width comes from the
+%         available RAM (calculateMaxChunkSize); the recording is never
+%         loaded whole. 'centroid_vs_centroid'
 %         reads only the seed pixels. Without SPC maps, only the columns that
 %         contain ROI pixels are read. The SPC maps (4*Y*X*nROI bytes) stay
 %         resident in RAM until saved.
@@ -331,11 +332,14 @@ if needPass
         xList = find(any(cat(3, roiMask2D{:}), [1 3]));
     end
 
-    % Slab width for a fixed byte budget. The factor covers the slab, the
-    % extracted pixel traces, and the temporary copies made by iCorrRows.
-    slabBudgetBytes = 128 * 1024 * 1024;
-    bytesPerX = Ny * Nt * 4 * 6;
-    xPerSlab = max(1, floor(slabBudgetBytes / bytesPerX));
+    % Slab width from the shared chunk planner. The factor covers the slab,
+    % the extracted pixel traces, and the temporary copies made by iCorrRows.
+    % PROVISIONAL: 6 is the factor this function used with its former fixed
+    % 128 MB slab budget; it has not been measured with the RAM benchmark yet.
+    slabPeakFactor = 6;
+    columnBytes = double(Ny) * Nt * 4;
+    nSlabs = calculateMaxChunkSize(columnBytes * numel(xList), slabPeakFactor);
+    xPerSlab = max(1, ceil(numel(xList) / nSlabs));
 
     traceSum = zeros(nROI, Nt);
     traceCount = zeros(nROI, Nt);

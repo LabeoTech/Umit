@@ -85,6 +85,28 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestCalculateMaxChunk
             testCase.verifyEqual(nChunks, 1);
         end
 
+        function testChunkCountFollowsTheUsableRAM(testCase)
+            % total 10e9, available 8e9: usable = min(8e9, 0.7 x 10e9) - reserve x 10e9.
+            testCase.mockMemoryFixed(10e9, 8e9);
+
+            % reserve 0.2 -> usable 5e9; 12e9 bytes plan ceil(2.4) = 3 chunks
+            testCase.verifyEqual(calculateMaxChunkSize(12e9, 1, 0.2), 3);
+            % default reserve is 0.2
+            testCase.verifyEqual(calculateMaxChunkSize(12e9, 1), 3);
+            % reserve 0.1 -> usable 6e9; exactly 12e9 plans 2 chunks
+            testCase.verifyEqual(calculateMaxChunkSize(12e9, 1, 0.1), 2);
+            % the size factor multiplies the footprint: 4e9 x 3 = 12e9
+            testCase.verifyEqual(calculateMaxChunkSize(4e9, 3, 0.1), 2);
+            % an input that fits stays one chunk
+            testCase.verifyEqual(calculateMaxChunkSize(1e9, 1, 0.2), 1);
+        end
+
+        function testTheCapOnTotalRAMBoundsALargeFreeRAM(testCase)
+            % available 9.9e9 of 10e9 total: the 70% cap (7e9) applies, not the free RAM.
+            testCase.mockMemoryFixed(10e9, 9.9e9);
+            testCase.verifyEqual(calculateMaxChunkSize(10e9, 1, 0.2), 2);   % usable 5e9
+        end
+
         function testNoUsableRAMNeverReturnsEmpty(testCase)
             % Regression guard for the original defect: usable RAM at/below
             % zero used to return [] with no warning, silently zero-filling

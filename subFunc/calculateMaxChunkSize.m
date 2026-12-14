@@ -43,7 +43,8 @@ function nChunks = calculateMaxChunkSize(data, sizeFactor, RAMoverhead)
 %
 %   Notes:
 %       - The RAM budget is conservative and clamps usable memory to at most
-%         70% of total physical RAM.
+%         70% of total physical RAM. It is defined once, in calculateUsableRAM,
+%         which reads the RAM through queryRAM.
 %       - For scalar byte estimates, pass sizeFactor = 1 if the estimate
 %         already includes all algorithm-specific temporary-memory scaling.
 
@@ -69,49 +70,19 @@ else
 end
 
 % -------------------------------------------------------------------------
-% Query system memory
+% Usable RAM (one definition, shared with DatImageSource: calculateUsableRAM;
+% queryRAM is the only place that reads the machine's RAM)
 % -------------------------------------------------------------------------
-try
-    switch computer
-        case 'PCWIN64'
-            [~, sys] = memory;
-            totalRAM     = sys.PhysicalMemory.Total;
-            availableRAM = sys.PhysicalMemory.Available;
+usableRAM = calculateUsableRAM(RAMoverhead);
 
-        case 'GLNXA64'
-            [~, t] = system("free -b | grep Mem | awk '{print $2}'");
-            [~, a] = system("free -b | grep Mem | awk '{print $7}'");
-            totalRAM     = str2double(t);
-            availableRAM = str2double(a);
-
-        case 'MACI64'
-            [~, t] = system('sysctl -n hw.memsize');
-            totalRAM = str2double(t);
-
-            [~, p] = system("vm_stat | grep 'Pages free' | awk '{print $3}'");
-            pageSize = str2double(system('getconf PAGESIZE'));
-            availableRAM = str2double(p) * pageSize;
-
-        otherwise
-            error('Unsupported platform');
-    end
-catch ME
+if isempty(usableRAM)
     nChunks = max(1, ceil(requiredBytes / fallbackBudgetBytes));
     warning('Umitoolbox:calculateMaxChunkSize:RAMQueryFailed', ...
             ['RAM query failed, falling back to a fixed %d MB budget ' ...
-             '(nChunks = %d).\n%s'], ...
-            fallbackBudgetBytes / (1024*1024), nChunks, ME.message);
+             '(nChunks = %d).'], ...
+            fallbackBudgetBytes / (1024*1024), nChunks);
     return
 end
-
-% -------------------------------------------------------------------------
-% Conservative RAM budgeting
-% -------------------------------------------------------------------------
-reservedBytes = RAMoverhead * totalRAM;
-
-% Do not allow MATLAB to assume more than a safe fraction of total RAM
-maxUsableFraction = 0.7;   % tunable, but stable
-usableRAM = min(availableRAM, totalRAM * maxUsableFraction) - reservedBytes;
 
 if usableRAM <= 0
     nChunks = max(1, ceil(requiredBytes / fallbackBudgetBytes));
