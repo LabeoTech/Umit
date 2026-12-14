@@ -41,6 +41,11 @@ classdef PipelineManager < handle
         % it declares none.
         ramSafetyOverheadPct (1,1) double {mustBeGreaterThanOrEqual(ramSafetyOverheadPct,0), mustBeLessThan(ramSafetyOverheadPct,1)} = 0.15
         ramSafetyDataMultiplier (1,1) double {mustBeGreaterThan(ramSafetyDataMultiplier,0)} = 2.0
+
+        % When true, every RAM-vs-file decision also prints the estimate behind it
+        % ("[RAM]   estimate: factor F (...) | need X GB | free Y GB"). The
+        % RAMSafetyMarginExceeded warnings carry the estimate regardless.
+        ramVerbose (1,1) logical = false
     end
 
     properties (SetAccess = {?DataViewer})
@@ -10075,7 +10080,7 @@ classdef PipelineManager < handle
             %   estimateStr (char/string) Optional RAM estimate behind the decision:
             %              the peak-RAM factor, where it came from (declared by the
             %              function or the default multiplier), the GB needed and
-            %              the GB free.
+            %              the GB free. Printed only when obj.ramVerbose is true.
             %
             % Notes:
             %   - This function only prints to CLI for now.
@@ -10105,7 +10110,7 @@ classdef PipelineManager < handle
                 fprintf('[RAM] %s | %s | %s | %s\n', stepName, inName, mStr, dStr);
             end
             eStr = char(string(estimateStr));
-            if ~isempty(strtrim(eStr))
+            if obj.ramVerbose && ~isempty(strtrim(eStr))
                 fprintf('[RAM]   estimate: %s\n', eStr);
             end
         end

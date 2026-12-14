@@ -225,6 +225,20 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerRa
             testCase.verifySubstring(decision.estimate, sprintf('free %.1f GB', avail / 2^30));
         end
 
+        function theEstimateLineIsPrintedOnlyWhenRamVerboseIsOn(testCase)
+            avail = testCase.availFor(5.5);
+            pm = testCase.newManager();
+            pm.addStep('pmRamDeclared', 'input', testCase.SourceFile);
+            pm.ramVerbose = false;
+            [text, ~] = testCase.executeWithRam(pm, avail);
+            testCase.verifySubstring(text, '[RAM] pmRamDeclared');
+            testCase.verifyEmpty(strfind(text, 'estimate:'), ...
+                'The estimate line must stay hidden unless ramVerbose is true.');
+
+            [decision, ~] = testCase.runAuto('pmRamDeclared', avail);
+            testCase.verifySubstring(decision.estimate, 'estimate:');
+        end
+
         % ------------------------------------------------ lookahead
         function theLookaheadSizesTheLoadByTheLargestFactorInTheWindow(testCase)
             % Step 1 declares nothing (2.0); step 2 only accepts RAM and declares 6.
@@ -281,6 +295,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerRa
             pm = PipelineManager(testCase.SaveFolder, '', testCase.ProjectRoot);
             pm.b_skipSteps = false;
             pm.ramMode = 'auto';
+            pm.ramVerbose = true;
         end
 
         function [text, lastMsg] = executeWithRam(testCase, pm, availBytes) %#ok<INUSD> pm is used inside evalc
