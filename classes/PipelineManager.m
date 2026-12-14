@@ -35,7 +35,10 @@ classdef PipelineManager < handle
 
         % RAM safety rule parameters for rehydration decisions:
         % Rehydrate allowed if:
-        %   availableRAM*(1-ramSafetyOverheadPct) >= ramSafetyDataMultiplier*dataBytes
+        %   availableRAM*(1-ramSafetyOverheadPct) >= factor*dataBytes
+        % where factor is the ramFactor the destination function declares in its
+        % pipelineInfo (see createPipelineInfo), or ramSafetyDataMultiplier when
+        % it declares none.
         ramSafetyOverheadPct (1,1) double {mustBeGreaterThanOrEqual(ramSafetyOverheadPct,0), mustBeLessThan(ramSafetyOverheadPct,1)} = 0.15
         ramSafetyDataMultiplier (1,1) double {mustBeGreaterThan(ramSafetyDataMultiplier,0)} = 2.0
     end
@@ -10058,16 +10061,21 @@ classdef PipelineManager < handle
             end
         end
 
-        function logRAMDecision(obj, nodeID, inputName, modeStr, detailStr)
+        function logRAMDecision(obj, nodeID, inputName, modeStr, detailStr, estimateStr)
             %LOGRAMDECISION Record RAM decision for a node input (CLI + pipeLog-friendly).
             %
             %   logRAMDecision(obj, nodeID, inputName, modeStr, detailStr)
+            %   logRAMDecision(obj, nodeID, inputName, modeStr, detailStr, estimateStr)
             %
             % INPUTS:
             %   nodeID     (double) Node id.
             %   inputName  (char/string) Input port name (typically the DATA input).
             %   modeStr    (char/string) One of: 'RAM', 'FILE', 'FILEPREFERRED', 'COOLDOWN'
             %   detailStr  (char/string) Optional short detail (e.g., filename or reason).
+            %   estimateStr (char/string) Optional RAM estimate behind the decision:
+            %              the peak-RAM factor, where it came from (declared by the
+            %              function or the default multiplier), the GB needed and
+            %              the GB free.
             %
             % Notes:
             %   - This function only prints to CLI for now.
@@ -10075,6 +10083,9 @@ classdef PipelineManager < handle
 
             if nargin < 5
                 detailStr = '';
+            end
+            if nargin < 6
+                estimateStr = '';
             end
 
             try
@@ -10092,6 +10103,10 @@ classdef PipelineManager < handle
                 fprintf('[RAM] %s | %s | %s\n', stepName, inName, mStr);
             else
                 fprintf('[RAM] %s | %s | %s | %s\n', stepName, inName, mStr, dStr);
+            end
+            eStr = char(string(estimateStr));
+            if ~isempty(strtrim(eStr))
+                fprintf('[RAM]   estimate: %s\n', eStr);
             end
         end
 
@@ -12179,7 +12194,7 @@ classdef PipelineManager < handle
             end
         end
 
-        function tf = lookaheadRequiresRAM(obj, dstNodeID)
+        function [tf, windowFactors] = lookaheadRequiresRAM(obj, dstNodeID)
             %LOOKAHEADREQUIRESRAM Return true if upcoming nodes (on same branch) require RAM input.
             %
             % Uses obj.ramLookaheadLength (L). If L<=0, returns false.
@@ -12188,8 +12203,15 @@ classdef PipelineManager < handle
             %   - Scan forward in topoOrder after dstNodeID.
             %   - Collect the next L stream nodes for which dstNodeID is an ancestor (upstream).
             %   - If any of those nodes has any DATA input with supportsFile==false -> true.
+            %
+            % WINDOWFACTORS lists, for every RAM-needing node in that window, its
+            % resolved peak-RAM factor (declared ramFactor, else the global
+            % multiplier) as a struct array with fields factor, source and step.
+            % The loaded data stays resident across the window, so the caller
+            % sizes the load by the largest of them.
 
             tf = false;
+            windowFactors = struct('factor', {}, 'source', {}, 'step', {});
 
             if ~isprop(obj,'ramLookaheadLength') || isempty(obj.ramLookaheadLength) || obj.ramLookaheadLength <= 0
                 return
@@ -12225,10 +12247,14 @@ classdef PipelineManager < handle
 
                 nFound = nFound + 1;
 
-                % If this upcoming node requires RAM anywhere -> true
+                % If this upcoming node requires RAM anywhere -> true. Keep
+                % scanning the window: the largest factor among its RAM-needing
+                % nodes sizes the load.
                 if nodeRequiresRAM(n)
                     tf = true;
-                    return
+                    [fct, src] = PipelineManager.resolveRamFactor(n.info, obj.ramSafetyDataMultiplier);
+                    windowFactors(end+1) = struct('factor', fct, 'source', src, ...
+                        'step', char(string(n.name))); %#ok<AGROW>
                 end
 
                 if nFound >= L
@@ -12761,6 +12787,10 @@ classdef PipelineManager < handle
             supportsFile = false;
             dataMode     = 'either'; % 'either'|'ram'|'file'
 
+            % Details of the last RAM check (factor, source, need, free); kept
+            % for the warning text and the decision log (see canLoadFileIntoRAM).
+            lastRamEstimate = [];
+
             if isfield(dstNode,'info') && isfield(dstNode.info,'inputs') && ~isempty(dstNode.info.inputs)
                 inNames = {dstNode.info.inputs.name};
                 iIn = find(strcmpi(inNames, char(string(dstInputName))), 1, 'first');
@@ -12831,10 +12861,10 @@ classdef PipelineManager < handle
                     warning('PipelineManager:runPipelineOnFolder:RAMSafetyMarginExceeded', ...
                         ['RAM safety margin test failed for RAM-safe bestEffort fallback.\n' ...
                         'Attempting to load anyway (may trigger out-of-memory).\n' ...
-                        'File: %s'], fpath);
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['ramsafe-bestEffort (safety failed): ' fpath]);
+                        'File: %s\n%s'], fpath, ramEstimateText());
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['ramsafe-bestEffort (safety failed): ' fpath], ramEstimateShort());
                 else
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['ramsafe-bestEffort: ' fpath]);
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['ramsafe-bestEffort: ' fpath], ramEstimateShort());
                 end
 
                 try
@@ -12882,10 +12912,10 @@ classdef PipelineManager < handle
                     warning('PipelineManager:runPipelineOnFolder:RAMSafetyMarginExceeded', ...
                         ['RAM safety margin test failed for explicit RAM input.\n' ...
                         'Attempting to load anyway (may trigger out-of-memory).\n' ...
-                        'File: %s'], fpath);
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['dataMode=ram (safety failed): ' fpath]);
+                        'File: %s\n%s'], fpath, ramEstimateText());
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['dataMode=ram (safety failed): ' fpath], ramEstimateShort());
                 else
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['dataMode=ram: ' fpath]);
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['dataMode=ram: ' fpath], ramEstimateShort());
                 end
 
                 try
@@ -12924,10 +12954,10 @@ classdef PipelineManager < handle
                     warning('PipelineManager:runPipelineOnFolder:RAMSafetyMarginExceeded', ...
                         ['RAM safety margin test failed for required RAM input.\n' ...
                         'Attempting to load anyway (may trigger out-of-memory).\n' ...
-                        'File: %s'], fpath);
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['forced (safety failed): ' fpath]);
+                        'File: %s\n%s'], fpath, ramEstimateText());
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['forced (safety failed): ' fpath], ramEstimateShort());
                 else
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['forced: ' fpath]);
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['forced: ' fpath], ramEstimateShort());
                 end
 
                 try
@@ -12979,7 +13009,7 @@ classdef PipelineManager < handle
             % -------------------------------------------------------------
             % Auto mode: lookahead bias
             % -------------------------------------------------------------
-            mustLoadForUpcoming = obj.lookaheadRequiresRAM(dstNodeID);
+            [mustLoadForUpcoming, windowFactors] = obj.lookaheadRequiresRAM(dstNodeID);
 
             if mustLoadForUpcoming
 
@@ -12992,14 +13022,17 @@ classdef PipelineManager < handle
 
                 fpath = resolveAsFilename(conn);
 
-                if ~canLoadFileIntoRAM(fpath)
+                % The loaded data stays resident across the lookahead window, so
+                % the largest factor among this step and the RAM-needing steps
+                % in the window sizes the load.
+                if ~canLoadFileIntoRAM(fpath, windowFactors)
                     warning('PipelineManager:runPipelineOnFolder:RAMSafetyMarginExceeded', ...
                         ['RAM safety margin test failed, but upcoming steps require RAM.\n' ...
                         'Attempting to load anyway (may trigger out-of-memory).\n' ...
-                        'File: %s'], fpath);
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['lookahead (safety failed): ' fpath]);
+                        'File: %s\n%s'], fpath, ramEstimateText());
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['lookahead (safety failed): ' fpath], ramEstimateShort());
                 else
-                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['lookahead: ' fpath]);
+                    obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', ['lookahead: ' fpath], ramEstimateShort());
                 end
 
                 try
@@ -13033,7 +13066,7 @@ classdef PipelineManager < handle
             fpath = resolveAsFilename(conn);
 
             if canLoadFileIntoRAM(fpath)
-                obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', fpath);
+                obj.logRAMDecision(dstNodeID, dstInputName, 'RAM', fpath, ramEstimateShort());
 
                 try
                     obj.throwIfExecutionCancelled(cancelFcn, progressFcn, 'before loading input file into RAM', ...
@@ -13053,7 +13086,7 @@ classdef PipelineManager < handle
             else
                 obj.nodes(dstIdx).runtime.cooldownRemaining = obj.ramCooldownSteps;
                 obj.nodes(dstIdx).runtime.filePreferred     = true;
-                obj.logRAMDecision(dstNodeID, dstInputName, 'FILE', ['safety fallback: ' fpath]);
+                obj.logRAMDecision(dstNodeID, dstInputName, 'FILE', ['safety fallback: ' fpath], ramEstimateShort());
                 valOut = fpath;
             end
 
@@ -13139,27 +13172,94 @@ classdef PipelineManager < handle
                     'No valid fileName (and no RAM value) for key "%s".', keyUsed);
             end
 
-            function tf = canLoadFileIntoRAM(fpathLocal)
+            function tf = canLoadFileIntoRAM(fpathLocal, extraFactors)
+                %CANLOADFILEINTORAM Whether the file fits in RAM for this step.
+                %
+                %   The peak-RAM factor is the one the destination function declares
+                %   (pipelineInfo ramFactor), else the global ramSafetyDataMultiplier.
+                %   EXTRAFACTORS (lookahead only) lists the factors of the upcoming
+                %   RAM-needing steps; the largest of all of them is used.
+                %   The details of the last check are kept in lastRamEstimate for the
+                %   warning text and the decision log.
+                if nargin < 2
+                    extraFactors = struct('factor', {}, 'source', {}, 'step', {});
+                end
+
                 d = dir(fpathLocal);
                 if isempty(d)
+                    lastRamEstimate = [];
                     tf = false;
                     return
                 end
 
                 dataBytes = double(d.bytes);
 
+                nodeInfoLocal = [];
+                if isfield(dstNode, 'info')
+                    nodeInfoLocal = dstNode.info;
+                end
+                [factorUsed, sourceUsed] = PipelineManager.resolveRamFactor( ...
+                    nodeInfoLocal, obj.ramSafetyDataMultiplier);
+                stepUsed = char(string(dstNode.name));
+                if ~isempty(extraFactors)
+                    [largest, iLargest] = max([extraFactors.factor]);
+                    if largest > factorUsed
+                        factorUsed = largest;
+                        sourceUsed = extraFactors(iLargest).source;
+                        stepUsed   = extraFactors(iLargest).step;
+                    end
+                end
+
                 [availBytes, ~] = queryRAM();
 
                 if isempty(availBytes) || ~isfinite(double(availBytes)) || double(availBytes) <= 0
+                    lastRamEstimate = struct('factor', factorUsed, 'source', sourceUsed, ...
+                        'step', stepUsed, 'fileBytes', dataBytes, ...
+                        'requiredBytes', NaN, 'availBytes', NaN);
                     tf = true;
                     return
                 end
 
                 availBytes = double(availBytes);
-                requiredBytes = dataBytes * double(obj.ramSafetyDataMultiplier) + ...
-                    double(obj.ramSafetyOverheadPct) * availBytes;
+                [tf, requiredBytes] = PipelineManager.ramLoadFits(dataBytes, factorUsed, ...
+                    availBytes, obj.ramSafetyOverheadPct);
 
-                tf = availBytes >= requiredBytes;
+                lastRamEstimate = struct('factor', factorUsed, 'source', sourceUsed, ...
+                    'step', stepUsed, 'fileBytes', dataBytes, ...
+                    'requiredBytes', requiredBytes, 'availBytes', availBytes);
+            end
+
+            function txt = ramEstimateText()
+                %RAMESTIMATETEXT Sentence for warnings: factor, its source, need and free GB.
+                if isempty(lastRamEstimate)
+                    txt = '';
+                    return
+                end
+                txt = sprintf(['Estimated need %.1f GB (factor %g %s x %.1f GB file, plus a ' ...
+                    '%.0f%% safety margin); free RAM %.1f GB.'], ...
+                    lastRamEstimate.requiredBytes / 2^30, lastRamEstimate.factor, ...
+                    ramFactorOrigin(lastRamEstimate), lastRamEstimate.fileBytes / 2^30, ...
+                    100 * double(obj.ramSafetyOverheadPct), lastRamEstimate.availBytes / 2^30);
+            end
+
+            function txt = ramEstimateShort()
+                %RAMESTIMATESHORT Fields for the [RAM] decision log line.
+                if isempty(lastRamEstimate)
+                    txt = '';
+                    return
+                end
+                txt = sprintf('factor %g (%s) | need %.1f GB | free %.1f GB', ...
+                    lastRamEstimate.factor, ramFactorOrigin(lastRamEstimate), ...
+                    lastRamEstimate.requiredBytes / 2^30, lastRamEstimate.availBytes / 2^30);
+            end
+
+            function txt = ramFactorOrigin(est)
+                %RAMFACTORORIGIN 'declared by "step"' or 'default multiplier'.
+                if strcmp(est.source, 'declared')
+                    txt = sprintf('declared by "%s"', est.step);
+                else
+                    txt = 'default multiplier';
+                end
             end
         end
 
@@ -14187,6 +14287,12 @@ classdef PipelineManager < handle
                 current = PipelineManager.sourceInfoDecls(obj.funcList(fIdx).info);
                 infoLocal = nodeLocal.info;
                 infoLocal.sourceInfo = current;
+                % The declared RAM factor describes the function as well: a
+                % pipeline saved before the function declared one picks it up.
+                infoLocal.ramFactor = [];
+                if isfield(obj.funcList(fIdx).info, 'ramFactor')
+                    infoLocal.ramFactor = obj.funcList(fIdx).info.ramFactor;
+                end
                 if isfield(infoLocal, 'arguments') && ~isempty(infoLocal.arguments)
                     keep = ~strcmpi({infoLocal.arguments.kind}, 'sourceInfo');
                     infoLocal.arguments = infoLocal.arguments(keep);
@@ -16264,6 +16370,7 @@ classdef PipelineManager < handle
                 % 'sourceInfo' declarations must name a whitelist field and a
                 % declared data input; a broken declaration is a function bug.
                 PipelineManager.validateSourceInfoDecls(infoStruct, fcnName);
+                PipelineManager.validateRamFactor(infoStruct, fcnName);
                 PipelineManager.validateMetaEffects(infoStruct, fcnName);
                 PipelineManager.validateAcceptedLayouts(infoStruct, fcnName);
                 PipelineManager.rejectMetaDataInputs(infoStruct, fcnName);
@@ -18232,6 +18339,96 @@ classdef PipelineManager < handle
             end
         end
 
+        function factor = normalizeRamFactor(value, fcnName)
+            %NORMALIZERAMFACTOR Validate a declared RAM factor.
+            %
+            %   factor = PipelineManager.normalizeRamFactor(value, fcnName)
+            %
+            %   Returns [] for an empty VALUE (not declared) and the factor as a
+            %   double otherwise. A declared factor must be a real, finite,
+            %   positive numeric scalar; anything else raises
+            %   Umitoolbox:PipelineManager:invalidRamFactor, naming FCNNAME.
+
+            factor = [];
+            if isempty(value)
+                return
+            end
+            if ~(isnumeric(value) && isscalar(value) && isreal(value) && ...
+                    isfinite(value) && value > 0)
+                error('Umitoolbox:PipelineManager:invalidRamFactor', ...
+                    ['Function "%s": ramFactor must be a positive finite numeric ' ...
+                     'scalar (peak RAM as a multiple of the input file size).'], ...
+                    char(string(fcnName)));
+            end
+            factor = double(value);
+        end
+
+        function validateRamFactor(info, fcnName)
+            %VALIDATERAMFACTOR Check the ramFactor a pipelineInfo declares.
+            %
+            %   PipelineManager.validateRamFactor(info, fcnName)
+            %
+            %   A declared factor must be a positive finite scalar and the function
+            %   must have a DATA input for it to apply to. Raises
+            %   Umitoolbox:PipelineManager:invalidRamFactor, naming FCNNAME. An info
+            %   built before the field existed declares nothing and passes.
+
+            if ~isstruct(info) || ~isfield(info, 'ramFactor') || isempty(info.ramFactor)
+                return
+            end
+            PipelineManager.normalizeRamFactor(info.ramFactor, fcnName);
+
+            hasData = false;
+            if isfield(info, 'inputs') && ~isempty(info.inputs)
+                hasData = any(arrayfun(@(x) isfield(x, 'isData') && ~isempty(x.isData) && ...
+                    logical(x.isData), info.inputs));
+            end
+            if ~hasData
+                error('Umitoolbox:PipelineManager:invalidRamFactor', ...
+                    ['Function "%s" declares a ramFactor but has no DATA input for it ' ...
+                     'to apply to.'], char(string(fcnName)));
+            end
+        end
+
+        function [factor, source] = resolveRamFactor(info, defaultFactor)
+            %RESOLVERAMFACTOR Peak-RAM factor PipelineManager uses for a function.
+            %
+            %   [factor, source] = PipelineManager.resolveRamFactor(info, defaultFactor)
+            %
+            %   FACTOR is the ramFactor the function declares in INFO (source
+            %   'declared'), otherwise DEFAULTFACTOR, normally the global
+            %   ramSafetyDataMultiplier (source 'default'). A function that
+            %   declares nothing, or whose info predates the field, resolves to the
+            %   default exactly as before the field existed.
+
+            factor = double(defaultFactor);
+            source = 'default';
+            if isstruct(info) && isscalar(info) && isfield(info, 'ramFactor') && ...
+                    ~isempty(info.ramFactor) && isnumeric(info.ramFactor) && ...
+                    isscalar(info.ramFactor) && isfinite(info.ramFactor) && info.ramFactor > 0
+                factor = double(info.ramFactor);
+                source = 'declared';
+            end
+        end
+
+        function [fits, requiredBytes] = ramLoadFits(fileBytes, factor, availBytes, overheadPct)
+            %RAMLOADFITS Whether a file may be loaded into RAM, and what it needs.
+            %
+            %   [fits, requiredBytes] = PipelineManager.ramLoadFits(fileBytes, ...
+            %       factor, availBytes, overheadPct)
+            %
+            %   The load fits when the available RAM covers FACTOR times the file
+            %   size plus OVERHEADPCT of the available RAM:
+            %
+            %       availBytes >= factor*fileBytes + overheadPct*availBytes
+            %
+            %   REQUIREDBYTES is the right-hand side.
+
+            requiredBytes = double(fileBytes) * double(factor) + ...
+                double(overheadPct) * double(availBytes);
+            fits = double(availBytes) >= requiredBytes;
+        end
+
         function validateSourceInfoDecls(info, fcnName)
             %VALIDATESOURCEINFODECLS Check a pipelineInfo's 'sourceInfo' declarations.
             %
@@ -18276,12 +18473,14 @@ classdef PipelineManager < handle
             end
         end
 
-        function info = createPipelineInfo(name, description)
+        function info = createPipelineInfo(name, description, opts)
             %CREATEPIPELINEINFO Create a new pipelineInfo struct.
             %
             %   info = PipelineManager.createPipelineInfo()
             %   info = PipelineManager.createPipelineInfo(name)
             %   info = PipelineManager.createPipelineInfo(name, description)
+            %   info = PipelineManager.createPipelineInfo(name, description, ...
+            %              'ramFactor', 5)
             %
             %   Creates a standardized metadata structure used by PipelineManager to
             %   build, validate, schedule, and execute analysis-function nodes.
@@ -18289,6 +18488,20 @@ classdef PipelineManager < handle
             %   Inputs:
             %       name        - Function name. Default: ''.
             %       description - Short function description. Default: ''.
+            %
+            %   Name-Value option:
+            %       'ramFactor' - Optional. Peak RAM the function needs when its
+            %                     DATA input is handed over as an in-RAM array, as
+            %                     a multiple of the input .dat file size, input
+            %                     included (a positive finite scalar, for example
+            %                     3 for "three times the file"). Declare only the
+            %                     RAM the function needs, measured and rounded up
+            %                     to the next 0.5: PipelineManager adds its own
+            %                     safety margin. It applies to each DATA input.
+            %                     When omitted, PipelineManager uses its global
+            %                     ramSafetyDataMultiplier for this function.
+            %                     Invalid values raise
+            %                     Umitoolbox:PipelineManager:invalidRamFactor.
             %
             %   Output:
             %       info        - Pipeline metadata struct with fields:
@@ -18315,6 +18528,10 @@ classdef PipelineManager < handle
             %               none); declare it with PipelineManager.setDocPage.
             %               PipelineManagerTool offers "Open documentation" only
             %               for a function that declares one.
+            %           ramFactor - Declared peak RAM per byte of input file when
+            %               the DATA input is delivered as an in-RAM array ([] =
+            %               not declared; the global multiplier applies). Set
+            %               through the 'ramFactor' option.
             %
             %   Metadata groups:
             %       info.arguments
@@ -18399,6 +18616,7 @@ classdef PipelineManager < handle
             arguments
                 name = ''
                 description = ''
+                opts.ramFactor = []
             end
 
             info = struct();
@@ -18406,6 +18624,9 @@ classdef PipelineManager < handle
             info.name        = char(string(name));
             info.version     = '1.0.0';
             info.description = char(string(description));
+            % Declared peak-RAM factor of the function's in-RAM DATA input
+            % ([] = not declared, the global multiplier applies).
+            info.ramFactor   = PipelineManager.normalizeRamFactor(opts.ramFactor, name);
             info.supportsPreflight = false;
             % true for steps whose results depend on the folder rig ledger's
             % committed optics (e.g. HemoCompute). Their saved outputs are not

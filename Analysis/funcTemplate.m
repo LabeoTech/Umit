@@ -175,6 +175,15 @@ info = PipelineManager.createPipelineInfo( ...
 % add the page under docs/documentation/userDocs/fcns/.
 % info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/<name>.html');
 
+% OPTIONAL: peak RAM of the function when PipelineManager hands its DATA
+% input over as an in-RAM array, as a multiple of the input .dat file size
+% (input included): pass 'ramFactor' to createPipelineInfo above, e.g.
+%     info = PipelineManager.createPipelineInfo('<name>', '<description>', ...
+%         'ramFactor', 3);
+% Declare only what the function needs, measured and rounded up to the next
+% 0.5 (PipelineManager adds its own safety margin). Leave it out when it has
+% not been measured: PipelineManager then uses its global multiplier.
+
 % KEEP THE STRUCTURE: each positional function input needs one input entry.
 info = PipelineManager.addInput( ...
     info, ...
