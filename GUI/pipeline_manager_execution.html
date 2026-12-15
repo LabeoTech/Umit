@@ -227,8 +227,10 @@
 <body>
   <div id="root">
     <div id="header"><div id="note"></div><div id="runInfo"></div></div>
-    <div id="viewport"><div id="track"></div></div>
-    <div id="hint">No executable steps available.</div>
+    <div id="viewport">
+      <div id="track"></div>
+      <div id="hint">No executable steps available.</div>
+    </div>
   </div>
 
   <script>
@@ -373,10 +375,12 @@
       track.innerHTML = "";
 
       if (!model.steps.length) {
+        track.style.display = "none";
         hint.style.display = "block";
         return;
       }
 
+      track.style.display = "flex";
       hint.style.display = "none";
 
       let runningEl = null;
