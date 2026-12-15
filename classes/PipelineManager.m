@@ -3096,6 +3096,141 @@ classdef PipelineManager < handle
             end
         end
 
+        function report = loadPipelineFromFileHistory(obj, filePath)
+            %LOADPIPELINEFROMFILEHISTORY Rebuild the pipeline that produced a file.
+            %
+            %   REPORT = LOADPIPELINEFROMFILEHISTORY(OBJ, FILEPATH) replaces the
+            %   current pipeline with the steps recorded for FILEPATH in the
+            %   dataHistory.mat of its folder: the same functions, in the same
+            %   order, connected as they were, with the parameter values they
+            %   ran with. The file the first step read becomes a file source.
+            %
+            %   REPORT has the fields
+            %     file          name of the file the history belongs to
+            %     steps         step tags of the new pipeline, in order
+            %     notRestored   parameters whose recorded value was refused (the
+            %                   function has changed since); they keep their default
+            %
+            %   Raises PipelineManager:loadPipelineFromFileHistory:NoHistory when
+            %   the folder has no history for the file, and :MissingFunctions when
+            %   a recorded function no longer exists. Nothing changes then.
+            %
+            %   See also addStep, setParameterValue.
+
+            filePath = char(string(filePath));
+            [folder, baseName, ext] = fileparts(filePath);
+            fileName = [baseName ext];
+
+            historyFile = fullfile(folder, 'dataHistory.mat');
+            if ~isfile(historyFile)
+                error('PipelineManager:loadPipelineFromFileHistory:NoHistory', ...
+                    'The folder of "%s" has no processing history.', fileName);
+            end
+
+            recorded = load(historyFile);
+            entries = struct.empty(0, 1);
+            if isfield(recorded, 'dataHistory') && isstruct(recorded.dataHistory) && ...
+                    all(isfield(recorded.dataHistory, {'file', 'info'}))
+                entries = recorded.dataHistory;
+            end
+
+            entryIdx = [];
+            for iEntry = numel(entries):-1:1
+                if strcmpi(char(string(entries(iEntry).file)), fileName)
+                    entryIdx = iEntry;
+                    break
+                end
+            end
+            if isempty(entryIdx) || isempty(entries(entryIdx).info)
+                error('PipelineManager:loadPipelineFromFileHistory:NoHistory', ...
+                    '"%s" has no recorded processing history.', fileName);
+            end
+
+            % The history also lists the file source the first step read; it is not
+            % a function, and the file source is recreated from the step's input.
+            recordedSteps = entries(entryIdx).info;
+            recordedSteps = recordedSteps(~strcmpi(string({recordedSteps.name}), "FileSource"));
+            if isempty(recordedSteps)
+                error('PipelineManager:loadPipelineFromFileHistory:NoHistory', ...
+                    '"%s" has no recorded processing history.', fileName);
+            end
+
+            % Every function must still exist, before anything is changed.
+            if isempty(obj.funcList)
+                obj.createFcnList();
+            end
+            known = string({obj.funcList.name});
+            stepNames = string({recordedSteps.name});
+            missing = unique(stepNames(~ismember(lower(stepNames), lower(known))), 'stable');
+            if ~isempty(missing)
+                error('PipelineManager:loadPipelineFromFileHistory:MissingFunctions', ...
+                    'The history of "%s" uses functions that no longer exist: %s.', ...
+                    fileName, char(strjoin(missing, ', ')));
+            end
+
+            evalc('obj.clearPipeline();');
+
+            stepTags = strings(numel(recordedSteps), 1);
+            notRestored = struct('step', {}, 'parameter', {}, 'reason', {});
+
+            for iStep = 1:numel(recordedSteps)
+                recordedStep = recordedSteps(iStep);
+                funcName = char(known(strcmpi(known, string(recordedStep.name))));
+                info = obj.getPipelineInfo(funcName);
+
+                % The recorded token of each data input says what it read:
+                % "<StepTag>:<output or file>" for an earlier step, or a file.
+                dataInputs = info.inputs([info.inputs.isData]);
+                refs = cell(1, numel(dataInputs));
+                for iIn = 1:numel(dataInputs)
+                    token = '';
+                    if isfield(recordedStep, 'inputs') && ~isempty(recordedStep.inputs)
+                        hit = strcmpi({recordedStep.inputs.name}, char(string(dataInputs(iIn).name)));
+                        if any(hit) && ~isempty(recordedStep.inputs(find(hit, 1)).source)
+                            token = char(string(recordedStep.inputs(find(hit, 1)).source));
+                        end
+                    end
+                    refs{iIn} = obj.historyInputReference(token, stepTags(1:iStep - 1), iStep, folder);
+                end
+
+                if isempty(refs)
+                    stepTags(iStep) = string(obj.addStep(funcName));
+                elseif isscalar(refs)
+                    stepTags(iStep) = string(obj.addStep(funcName, 'input', refs{1}));
+                else
+                    stepTags(iStep) = string(obj.addStep(funcName, 'input', refs));
+                end
+
+                % Parameter values the step ran with.
+                if isfield(recordedStep, 'parameters') && ~isempty(recordedStep.parameters)
+                    for iPar = 1:numel(recordedStep.parameters)
+                        par = recordedStep.parameters(iPar);
+                        if ~isfield(par, 'value') || ~isfield(par, 'default') || ...
+                                isequaln(par.value, par.default)
+                            continue
+                        end
+                        try
+                            obj.setParameterValue(char(stepTags(iStep)), char(string(par.name)), par.value);
+                        catch parameterError
+                            notRestored(end+1) = struct( ...
+                                'step', char(stepTags(iStep)), ...
+                                'parameter', char(string(par.name)), ...
+                                'reason', parameterError.message); %#ok<AGROW>
+                        end
+                    end
+                end
+            end
+
+            if ~isempty(notRestored)
+                warning('PipelineManager:loadPipelineFromFileHistory:ParametersNotRestored', ...
+                    ['%d recorded parameter value(s) were refused and keep their defaults: ' ...
+                    '%s.'], numel(notRestored), ...
+                    char(strjoin(string({notRestored.step}) + "." + string({notRestored.parameter}), ', ')));
+            end
+
+            report = struct('file', fileName, 'steps', {cellstr(stepTags)}, 'notRestored', notRestored);
+        end
+
         function loadPipe(obj,varargin)
             %LOADPIPE Load a pipeline DAG from a .pipe file.
             %
@@ -7105,6 +7240,43 @@ classdef PipelineManager < handle
                 %HASKNOWNHISTORY True when a folder-bound file already has dataHistory.
                 tf = ~isempty(obj.getHistoryInfoForFile(fileNameLocal));
             end
+        end
+
+        function ref = historyInputReference(~, token, earlierTags, iStep, folder)
+            %HISTORYINPUTREFERENCE What a recorded input token refers to in a rebuilt pipeline.
+            %
+            %   A token "<StepTag>:<output or file>" naming a step rebuilt earlier is
+            %   kept as it is. Any other token names a file (the part after the
+            %   colon): the step read that file. An unrecorded input follows the
+            %   previous step.
+
+            ref = '';
+            token = strtrim(char(string(token)));
+
+            if ~isempty(token)
+                sep = find(token == ':', 1);
+                if isempty(sep)
+                    ref = token;
+                    return
+                end
+
+                nodePart = token(1:sep - 1);
+                rest = token(sep + 1:end);
+                if any(strcmpi(cellstr(earlierTags), nodePart))
+                    ref = token;
+                else
+                    ref = rest;
+                end
+                return
+            end
+
+            if iStep > 1
+                ref = char(earlierTags(end));
+                return
+            end
+
+            error('PipelineManager:loadPipelineFromFileHistory:NoSource', ...
+                'The history does not record which file the first step read (folder "%s").', folder);
         end
 
         function infoOut = getHistoryInfoForFile(obj,fileNameLocal)
