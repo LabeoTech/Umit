@@ -8,6 +8,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDatImageSource < 
 
     properties
         TempRoot
+        ProgressFractions double = []
+        ProgressMessages cell = {}
     end
 
     methods (TestMethodSetup)
@@ -64,9 +66,55 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDatImageSource < 
             testCase.verifyEqual(src.getSize(), [3, 4, 5, 1]);
             testCase.verifySubstring(src.RigAssociationIssue, 'rig ledger');
         end
+
+        function testProgressFcnReportsMonotonicallyFromZeroToOne(testCase)
+            [datFile, ~] = testCase.writeContinuousDatFixture(3, 4, 5, 10);
+
+            src = DatImageSource(datFile, 'progressFcn', @testCase.recordProgress);
+
+            fractions = testCase.ProgressFractions;
+            testCase.verifyEqual(src.getSize(), [3, 4, 5, 1]);
+            testCase.verifyGreaterThanOrEqual(numel(fractions), 3);
+            testCase.verifyEqual(fractions(1), 0);
+            testCase.verifyEqual(fractions(end), 1);
+            testCase.verifyGreaterThanOrEqual(diff(fractions), 0);
+            testCase.verifyTrue(all(cellfun(@ischar, testCase.ProgressMessages)));
+        end
+
+        function testProgressFcnIsDroppedAfterConstruction(testCase)
+            [datFile, ~] = testCase.writeContinuousDatFixture(3, 4, 5, 10);
+            src = DatImageSource(datFile, 'progressFcn', @testCase.recordProgress);
+            nAfterOpen = numel(testCase.ProgressFractions);
+
+            src.updateCacheAround(2, 2);
+
+            testCase.verifyEqual(numel(testCase.ProgressFractions), nAfterOpen);
+        end
+
+        function testFailingProgressFcnDoesNotAbortLoad(testCase)
+            [datFile, ~] = testCase.writeContinuousDatFixture(3, 4, 5, 10);
+            failing = @(~, ~) error('Test:progress:closed', 'dialog closed');
+
+            src = DatImageSource(datFile, 'progressFcn', failing);
+
+            testCase.verifyEqual(src.getSize(), [3, 4, 5, 1]);
+        end
+
+        function testInvalidProgressFcnIsRejected(testCase)
+            [datFile, ~] = testCase.writeContinuousDatFixture(3, 4, 5, 10);
+
+            testCase.verifyError( ...
+                @() DatImageSource(datFile, 'progressFcn', 'notAHandle'), ...
+                'MATLAB:InputParser:ArgumentFailedValidation');
+        end
     end
 
     methods (Access = private)
+        function recordProgress(testCase, fraction, message)
+            testCase.ProgressFractions(end + 1) = fraction;
+            testCase.ProgressMessages{end + 1} = message;
+        end
+
         function src = constructSource(~, datFile)
             src = DatImageSource(datFile);
         end

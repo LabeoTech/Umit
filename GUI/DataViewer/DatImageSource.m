@@ -34,6 +34,14 @@ classdef DatImageSource < handle
 %                          usable by the app. Default: 0.70.
 %       maxCacheBytes    - Optional hard cap for cache bytes. Default: [].
 %       cacheMode        - 'auto' or 'locked'. Default: 'auto'.
+%       progressFcn      - Optional function handle @(fraction, message)
+%                          called while the constructor builds the initial
+%                          cache (fraction in [0,1]; message is a short
+%                          status text). Only the constructor reports
+%                          progress; later cache rebuilds do not. An error
+%                          thrown by the callback is swallowed, so a closed
+%                          progress dialog never aborts the load.
+%                          Default: [] (no reporting).
 %
 %   Main methods:
 %       getSize              - Return [Ny Nx Nt Ne].
@@ -93,6 +101,12 @@ classdef DatImageSource < handle
         CacheCenter double = []  % [y x] of the cache before releaseCache()
     end
 
+    properties (Access = private)
+        % Constructor-only progress callback (see the progressFcn option);
+        % cleared before the constructor returns.
+        ProgressFcn = []
+    end
+
     methods
         function obj = DatImageSource(filePath, varargin)
             %DATIMAGESOURCE Construct a .dat image source.
@@ -118,6 +132,8 @@ classdef DatImageSource < handle
                 @(x) isempty(x) || (isnumeric(x) && isscalar(x) && isfinite(x) && x > 0));
             addParameter(p, 'cacheMode', 'auto', ...
                 @(x) ischar(x) || (isstring(x) && isscalar(x)));
+            addParameter(p, 'progressFcn', [], ...
+                @(x) isempty(x) || isa(x, 'function_handle'));
 
             parse(p, filePath, varargin{:});
 
@@ -137,6 +153,11 @@ classdef DatImageSource < handle
             obj.MaxUsableRAMFraction = p.Results.maxUsableRAMFrac;
             obj.MaxCacheBytes = p.Results.maxCacheBytes;
             obj.setCacheMode(p.Results.cacheMode);
+
+            % Progress is reported only while the constructor runs.
+            obj.ProgressFcn = p.Results.progressFcn;
+            progressGuard = onCleanup(@() obj.clearProgressFcn()); %#ok<NASGU>
+            obj.reportProgress(0, 'Reading file metadata...');
 
             % Opening data never writes (rig-ledger redesign, brief 1.8): the
             % folder's rig is only read from its rig ledger, and only to
@@ -183,6 +204,7 @@ classdef DatImageSource < handle
 
             % Initial cache: largest safe cache centered in the image.
             obj.updateCacheAround(round(obj.Ny / 2), round(obj.Nx / 2));
+            obj.reportProgress(1, 'Done.');
         end
 
         function sz = getSize(obj)
@@ -1138,6 +1160,33 @@ classdef DatImageSource < handle
                 t2 = min(t1 + framesPerChunk - 1, obj.NFrames);
                 slab = spatialSlabIO('read', reader, xRange, t1:t2);
                 cache(:, :, t1:t2) = slab(yRange, :, :);
+                % Reading is the long part of an open: reserve the last
+                % 2% of the bar for the post-read steps.
+                obj.reportProgress(0.98 * t2 / obj.NFrames, sprintf( ...
+                    'Loading frames into memory (%d of %d)...', t2, obj.NFrames));
+            end
+        end
+
+        function reportProgress(obj, fraction, message)
+            %REPORTPROGRESS Call the constructor progress callback, if any.
+            %
+            %   A failing callback (for example a progress dialog the user
+            %   closed) must never abort the load, so its errors are dropped.
+
+            if isempty(obj.ProgressFcn)
+                return
+            end
+            try
+                obj.ProgressFcn(min(max(fraction, 0), 1), message);
+            catch
+            end
+        end
+
+        function clearProgressFcn(obj)
+            %CLEARPROGRESSFCN Drop the constructor-only progress callback.
+
+            if isvalid(obj)
+                obj.ProgressFcn = [];
             end
         end
 
