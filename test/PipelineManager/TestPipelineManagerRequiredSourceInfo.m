@@ -39,8 +39,6 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerRe
             data = single(reshape(1:24, [2 3 4]));
             saveData(fullfile(testCase.SaveFolder, 'withRate.dat'), data, ...
                 'DimNames', {'Y', 'X', 'T'}, 'FrameRateHz', 10);
-            saveData(fullfile(testCase.SaveFolder, 'noRate.dat'), data, ... % no T axis: no frame rate
-                'DimNames', {'Y', 'X', 'E'});
         end
     end
 
@@ -71,7 +69,11 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerRe
 
         function missingFrameRateFailsPreflightBeforeTheRun(testCase)
             pm = PipelineManager(testCase.SaveFolder, '', testCase.ProjectRoot);
-            pm.addStep('normalizeLPF', 'input', 'noRate.dat');
+            % A time series always has a frame rate in its header, so the value is
+            % lost by a step: aggregating over T leaves no time axis and no rate.
+            tag = pm.addStep('apply_aggregate_function', 'input', 'withRate.dat');
+            pm.setParameterValue(tag, 'dimensionName', 'T');
+            pm.addStep('normalizeLPF', 'input', [tag ':outData']);
 
             [isValid, report] = pm.validateNodePreflight('throwOnError', false);
             testCase.verifyFalse(isValid);

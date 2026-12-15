@@ -114,12 +114,17 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerAc
         end
 
         function aFileSourceWithRefusedAxesNamesTheFile(testCase)
+            % A Y-X-T-E file is a time series (the type fits), but genRetinotopyMaps
+            % accepts only Y-X-T: preflight reports the layout.
+            saveData(fullfile(testCase.SaveFolder, 'trials.dat'), single(reshape(1:24, [2 3 2 2])), ...
+                'DimNames', {'Y', 'X', 'T', 'E'}, 'FrameRateHz', 10);
             pm = PipelineManager(testCase.SaveFolder, '', testCase.ProjectRoot);
-            pm.addStep('normalizeLPF', 'input', 'maps.dat');
+            pm.addStep('genRetinotopyMaps', 'input', 'trials.dat');
             [~, report] = pm.validateNodePreflight('throwOnError', false);
             msg = testCase.layoutMessage(report);
-            testCase.verifySubstring(msg, 'will have axes Y-X-E');
-            testCase.verifySubstring(msg, 'maps.dat');
+            testCase.verifySubstring(msg, 'will have axes Y-X-T-E');
+            testCase.verifySubstring(msg, 'accepts only Y-X-T.');
+            testCase.verifySubstring(msg, 'trials.dat');
         end
 
         function acceptedAxesRaiseNothing(testCase)

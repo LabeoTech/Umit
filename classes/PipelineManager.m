@@ -8518,6 +8518,21 @@ classdef PipelineManager < handle
                 end
             end
 
+            % The generic .dat union is narrowed by the file's own axes when the
+            % header can be read: a Y-X image is not a time series, so steps
+            % that need a T axis are refused (and greyed in the function list).
+            if strcmpi(ext, '.dat') && all(ismember({'Image', 'ImageTimeSeries'}, semanticType)) && ...
+                    all(ismember(semanticType, {'Image', 'ImageTimeSeries', 'UnknownDataType'}))
+                datPath = filePath;
+                if ~isfile(datPath) && ~isempty(obj.SaveFolderList)
+                    datPath = fullfile(obj.SaveFolderList{1}, filename);
+                end
+                refined = PipelineManager.datFileTypes(datPath);
+                if ~isempty(refined)
+                    semanticType = refined;
+                end
+            end
+
             % Only data files (.dat/.umt) can be pipeline sources. Companion
             % artifacts such as events.mat, AcqInfos.mat or DataParams.mat are
             % owned by other managers and are not data streams.
@@ -13974,6 +13989,13 @@ classdef PipelineManager < handle
                     newTypes = {'ProcessedData'};
                 elseif strcmpi(ext, '.dat')
                     newTypes = {'Image', 'ImageTimeSeries'};
+                    if ~isempty(obj.SaveFolderList)
+                        refined = PipelineManager.datFileTypes( ...
+                            fullfile(obj.SaveFolderList{1}, char(string(node.name))));
+                        if ~isempty(refined)
+                            newTypes = refined;
+                        end
+                    end
                 else
                     continue
                 end
@@ -17979,6 +18001,26 @@ classdef PipelineManager < handle
             if isstruct(info) && isscalar(info) && isfield(info, 'sourceInfo') && ...
                     ~isempty(info.sourceInfo)
                 decls = info.sourceInfo;
+            end
+        end
+
+        function types = datFileTypes(filePath)
+            %DATFILETYPES Declared data type of a .dat file from its axes, or {} when unreadable.
+            %
+            %   {'ImageTimeSeries'} when the file has a T axis (Y-X-T, Y-X-T-E),
+            %   {'Image'} otherwise (Y-X, Y-X-E, Y-X-F), as the type vocabulary
+            %   of the class defines them.
+            types = {};
+            try
+                info = loadMetaData(char(string(filePath)));
+                dims = cellstr(string(info.dimNames(:).'));
+            catch
+                return
+            end
+            if any(strcmp(dims, 'T'))
+                types = {'ImageTimeSeries'};
+            else
+                types = {'Image'};
             end
         end
 

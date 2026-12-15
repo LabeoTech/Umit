@@ -138,11 +138,35 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
             [~, srcId] = pm.ensureFileSourceStep('green.dat');
             node = pm.nodes([pm.nodes.id] == srcId);
-            testCase.verifyEqual(node.info.outputs(1).type, {'Image', 'ImageTimeSeries'});
+            testCase.verifyEqual(node.info.outputs(1).type, {'ImageTimeSeries'});
             % ... so a UMT-only function cannot be wired to it.
             try
                 pm.addStep('calculateResponseFeatures', 'input', 'green.dat');
                 testCase.verifyFail('A .dat source must not feed a UMT-only function.');
+            catch exception
+                testCase.verifySubstring(exception.message, 'Incompatible types');
+            end
+        end
+
+        function aYxFileSourceGreysTheFunctionsThatNeedATimeAxis(testCase)
+            % A Y-X image (for example a speckle map) is typed from its axes:
+            % steps that need a T axis cannot follow it, image steps can.
+            saveData(fullfile(testCase.SaveFolder, 'map.dat'), single(reshape(1:6, [2 3])), ...
+                'DimNames', {'Y', 'X'});
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            [~, srcId] = pm.ensureFileSourceStep('map.dat', ...
+                'SemanticTypes', {'ImageTimeSeries', 'Image'});
+            node = pm.nodes([pm.nodes.id] == srcId);
+            testCase.verifyEqual(node.info.outputs(1).type, {'Image'});
+
+            names = {pm.functionConnectionReasons(srcId).name};
+            testCase.verifyTrue(all(ismember({'GSR', 'normalizeBSLN', 'normalizeLPF', ...
+                'apply_detrend', 'Ana_Speckle', 'genAmplitudeMaps'}, names)));
+            testCase.verifyFalse(any(ismember({'spatialGaussFilt', 'ConvertToTiff', ...
+                'getDataFromROI'}, names)));
+            try
+                pm.addStep('GSR', 'input', 'map.dat');
+                testCase.verifyFail('A Y-X image must not feed a time-series step.');
             catch exception
                 testCase.verifySubstring(exception.message, 'Incompatible types');
             end
@@ -182,10 +206,10 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             report = restored.diagnosePipeline();
             testCase.verifyFalse(report.isValid);
             testCase.verifySubstring(strjoin(report.errors, ' | '), ...
-                'Step "green.dat" produces image data');
+                'Step "green.dat" produces image time-series data');
             testCase.verifySubstring(strjoin(report.errors, ' | '), 'accepts only UMT data');
             source = restored.nodes(strcmpi({restored.nodes.kind}, 'folder'));
-            testCase.verifyEqual(source.info.outputs(1).type, {'Image', 'ImageTimeSeries'});
+            testCase.verifyEqual(source.info.outputs(1).type, {'ImageTimeSeries'});
         end
 
         function aUnknownStepGreysNothing(testCase)
