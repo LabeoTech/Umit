@@ -119,6 +119,7 @@ classdef PipelineManager < handle
         currentExecutionWasCancelled logical = false % TRUE when the latest executePipeline run was cancelled by request.
         executionStepWarnings table = table(strings(0,1), strings(0,1), strings(0,1), strings(0,1), strings(0,1), ...
             'VariableNames', {'SaveFolder','StepTag','FunctionName','Identifier','Message'}) % Warnings raised by analysis functions during the latest execution.
+        executionStepLog table = table() % One row per step run or reused in each folder of the latest execution (the folder logs, with SaveFolder and FolderIndex).
         metaData
     end
 
@@ -1521,6 +1522,7 @@ classdef PipelineManager < handle
             obj.currentTempSessionTag = obj.makeTempSessionTag();
             obj.executionProgressLog = struct([]);
             obj.executionStepWarnings = obj.executionStepWarnings(false(height(obj.executionStepWarnings), 1), :);
+            obj.executionStepLog = table();
             obj.cachedLeafFiles = struct('saveFolder', {}, 'nodeID', {}, 'fileName', {});
             obj.currentExecutionWasCancelled = false;
 
@@ -1883,6 +1885,18 @@ classdef PipelineManager < handle
                     folderRunLog = obj.folderPipeLog(nRowsBefore+1:end,:);
                 else
                     folderRunLog = table();
+                end
+
+                % Keep what happened to each step of this folder for the run result.
+                if ~isempty(folderRunLog)
+                    stepRows = folderRunLog;
+                    stepRows.SaveFolder = repmat(string(saveFolder), height(stepRows), 1);
+                    stepRows.FolderIndex = repmat(f, height(stepRows), 1);
+                    if isempty(obj.executionStepLog)
+                        obj.executionStepLog = stepRows;
+                    else
+                        obj.executionStepLog = [obj.executionStepLog; stepRows];
+                    end
                 end
 
                 if folderWasCancelled
@@ -6173,10 +6187,13 @@ classdef PipelineManager < handle
             end
             result.executionPlan = executionPlan;
             result.globalPipeLog = obj.globalPipeLog;
+            % The log shortens long folder paths for display: keep the full ones.
+            result.saveFolders = string(obj.SaveFolderList(:));
             result.progressLog = obj.executionProgressLog;
             result.outputManifest = outputManifest;
             result.createdFiles = obj.buildCreatedFilesTableFromGlobalLog();
             result.stepWarnings = obj.executionStepWarnings;
+            result.stepLog = obj.executionStepLog;
             result.folderSummary = obj.buildFolderSummary(result.createdFiles);
             result.viewerCompatibleFinalOutputs = outputManifest(isFinalViewer, :);
             result.unsavedFinalOutputs = outputManifest(isUnsavedFinal, :);
