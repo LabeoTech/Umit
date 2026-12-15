@@ -1,0 +1,98 @@
+[
+  {
+    "name": "IntrinsicDynamicActivity",
+    "variant": "Continuous",
+    "mode": "DataViewer",
+    "title": "IntrinsicDynamicActivity: HbO and HbR over time",
+    "description": "Relative changes of HbO and HbR concentration over the whole recording.",
+    "file": "IntrinsicDynamicActivity_Continuous_DataViewer.pipe"
+  },
+  {
+    "name": "IntrinsicDynamicActivity",
+    "variant": "Continuous",
+    "mode": "Batch",
+    "title": "IntrinsicDynamicActivity: HbO and HbR over time",
+    "description": "Relative changes of HbO and HbR concentration over the whole recording.",
+    "file": "IntrinsicDynamicActivity_Continuous_Batch.pipe"
+  },
+  {
+    "name": "IntrinsicDynamicActivity",
+    "variant": "ByEvent",
+    "mode": "DataViewer",
+    "title": "IntrinsicDynamicActivity: HbO and HbR averaged by event",
+    "description": "HbO and HbR responses to the stimulations, one averaged image time series per condition.",
+    "file": "IntrinsicDynamicActivity_ByEvent_DataViewer.pipe"
+  },
+  {
+    "name": "IntrinsicDynamicActivity",
+    "variant": "ByEvent",
+    "mode": "Batch",
+    "title": "IntrinsicDynamicActivity: HbO and HbR averaged by event",
+    "description": "HbO and HbR responses to the stimulations, one averaged image time series per condition.",
+    "file": "IntrinsicDynamicActivity_ByEvent_Batch.pipe"
+  },
+  {
+    "name": "FluoDynamicActivity",
+    "variant": "Continuous",
+    "mode": "DataViewer",
+    "title": "FluoDynamicActivity: corrected fluorescence over time",
+    "description": "Fluorescence corrected for hemodynamics with the intrinsic channels, as relative change.",
+    "file": "FluoDynamicActivity_Continuous_DataViewer.pipe"
+  },
+  {
+    "name": "FluoDynamicActivity",
+    "variant": "Continuous",
+    "mode": "Batch",
+    "title": "FluoDynamicActivity: corrected fluorescence over time",
+    "description": "Fluorescence corrected for hemodynamics with the intrinsic channels, as relative change.",
+    "file": "FluoDynamicActivity_Continuous_Batch.pipe"
+  },
+  {
+    "name": "FluoDynamicActivity",
+    "variant": "ByEvent",
+    "mode": "DataViewer",
+    "title": "FluoDynamicActivity: corrected fluorescence averaged by event",
+    "description": "Hemodynamically corrected fluorescence responses to the stimulations, averaged by condition.",
+    "file": "FluoDynamicActivity_ByEvent_DataViewer.pipe"
+  },
+  {
+    "name": "FluoDynamicActivity",
+    "variant": "ByEvent",
+    "mode": "Batch",
+    "title": "FluoDynamicActivity: corrected fluorescence averaged by event",
+    "description": "Hemodynamically corrected fluorescence responses to the stimulations, averaged by condition.",
+    "file": "FluoDynamicActivity_ByEvent_Batch.pipe"
+  },
+  {
+    "name": "SpeckleDynamicActivity",
+    "variant": "ByEvent",
+    "mode": "DataViewer",
+    "title": "SpeckleDynamicActivity: blood flow averaged by event",
+    "description": "Relative blood flow responses to the stimulations, averaged by condition.",
+    "file": "SpeckleDynamicActivity_ByEvent_DataViewer.pipe"
+  },
+  {
+    "name": "SpeckleDynamicActivity",
+    "variant": "ByEvent",
+    "mode": "Batch",
+    "title": "SpeckleDynamicActivity: blood flow averaged by event",
+    "description": "Relative blood flow responses to the stimulations, averaged by condition.",
+    "file": "SpeckleDynamicActivity_ByEvent_Batch.pipe"
+  },
+  {
+    "name": "SpeckleStaticVesselMap",
+    "variant": "",
+    "mode": "DataViewer",
+    "title": "SpeckleStaticVesselMap: map of the blood vessels",
+    "description": "A static image of the blood vessels from the temporal speckle contrast.",
+    "file": "SpeckleStaticVesselMap_DataViewer.pipe"
+  },
+  {
+    "name": "SpeckleStaticVesselMap",
+    "variant": "",
+    "mode": "Batch",
+    "title": "SpeckleStaticVesselMap: map of the blood vessels",
+    "description": "A static image of the blood vessels from the temporal speckle contrast.",
+    "file": "SpeckleStaticVesselMap_Batch.pipe"
+  }
+]
