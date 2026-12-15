@@ -3280,6 +3280,37 @@ classdef PipelineManager < handle
                     if ~isfield(nodesOut(iNode),'runtime')
                         nodesOut(iNode).runtime = struct();
                     end
+
+                    % The saved file keeps the parameter values but not the
+                    % "parameters set" flag, so derive it from the values.
+                    if ~isfield(nodesOut(iNode).runtime, 'b_paramsSet') || ...
+                            isempty(nodesOut(iNode).runtime.b_paramsSet)
+                        nodesOut(iNode).runtime.b_paramsSet = ...
+                            localParametersChanged(nodesOut(iNode));
+                    end
+                end
+            end
+
+            function tf = localParametersChanged(nodeIn)
+                %LOCALPARAMETERSCHANGED True when a value differs from its default.
+
+                tf = false;
+
+                if ~isfield(nodeIn, 'info') || ~isstruct(nodeIn.info) || ...
+                        ~isfield(nodeIn.info, 'parameters') || isempty(nodeIn.info.parameters)
+                    return
+                end
+
+                params = nodeIn.info.parameters;
+                if ~all(isfield(params, {'value', 'default'}))
+                    return
+                end
+
+                for iParam = 1:numel(params)
+                    if ~isequaln(params(iParam).value, params(iParam).default)
+                        tf = true;
+                        return
+                    end
                 end
             end
 

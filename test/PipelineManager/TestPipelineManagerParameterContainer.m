@@ -278,6 +278,33 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerPa
             testCase.verifyTrue(node.runtime.b_paramsSet);
         end
 
+        function loadedPipelineReportsChangedParametersAsSet(testCase)
+            [pm, tag] = testCase.newPipeline();
+            pm.setParameterValue(tag, 'Gain', 4);
+            pipeFile = fullfile(testCase.SaveFolder, 'changed.pipe');
+            pm.savePipe(pipeFile);
+
+            restored = PipelineManager(testCase.SaveFolder, '', testCase.ProjectRoot);
+            restored.loadPipe(pipeFile);
+
+            node = restored.nodes(strcmp({restored.nodes.name}, tag));
+            testCase.verifyEqual(iParameterValues(node).Gain, 4);
+            testCase.verifyTrue(node.runtime.b_paramsSet, ...
+                'a loaded step whose value differs from the default counts as set');
+        end
+
+        function loadedPipelineKeepsUntouchedParametersAsNotSet(testCase)
+            [pm, tag] = testCase.newPipeline();
+            pipeFile = fullfile(testCase.SaveFolder, 'untouched.pipe');
+            pm.savePipe(pipeFile);
+
+            restored = PipelineManager(testCase.SaveFolder, '', testCase.ProjectRoot);
+            restored.loadPipe(pipeFile);
+
+            node = restored.nodes(strcmp({restored.nodes.name}, tag));
+            testCase.verifyFalse(node.runtime.b_paramsSet);
+        end
+
         function setParameterValueRejectsBadInput(testCase)
             [pm, tag] = testCase.newPipeline();
 
