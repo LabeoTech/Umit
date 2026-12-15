@@ -2513,7 +2513,7 @@ classdef PipelineManager < handle
             %   new step. A function is then listed only when it cannot follow
             %   any of them; the reason is the one for the first.
             if nargin < 2 || isempty(nodeID) || any(isnan(nodeID))
-                reasons = struct('name', {}, 'reason', {});
+                reasons = struct('name', {}, 'reason', {}, 'kind', {});
                 if isempty(obj.nodes)
                     return
                 end
@@ -2607,7 +2607,7 @@ classdef PipelineManager < handle
             %   function without a data input is never listed: it does not
             %   take data from a step.
 
-            reasons = struct('name', {}, 'reason', {});
+            reasons = struct('name', {}, 'reason', {}, 'kind', {});
             if isempty(obj.nodes) || isempty(obj.funcList)
                 return
             end
@@ -2662,7 +2662,7 @@ classdef PipelineManager < handle
                         info, char(string(obj.funcList(iFunc).name)));
                     if ~isempty(layoutReason)
                         reasons(end+1) = struct('name', char(string(obj.funcList(iFunc).name)), ...
-                            'reason', layoutReason); %#ok<AGROW>
+                            'reason', layoutReason, 'kind', 'layout'); %#ok<AGROW>
                         continue
                     end
                 end
@@ -2673,7 +2673,7 @@ classdef PipelineManager < handle
                     'reason', sprintf('Cannot follow step "%s": it produces %s, but %s accepts only %s.', ...
                     char(string(node.name)), PipelineManager.describeDataTypes(outTypes{1}), ...
                     char(string(obj.funcList(iFunc).name)), ...
-                    PipelineManager.describeDataTypes(inTypes{1}))); %#ok<AGROW>
+                    PipelineManager.describeDataTypes(inTypes{1})), 'kind', 'type'); %#ok<AGROW>
             end
         end
 

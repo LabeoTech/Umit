@@ -171,6 +171,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             names = {reasons.name};
             testCase.verifyTrue(all(ismember({'normalizeLPF', 'GSR', 'HemoCompute'}, names)));
             testCase.verifyFalse(any(ismember({'spatialGaussFilt', 'ConvertToTiff'}, names)));
+            testCase.verifyEqual(reasons(strcmp(names, 'normalizeLPF')).kind, 'layout');
             testCase.verifySubstring(reasons(strcmp(names, 'normalizeLPF')).reason, ...
                 'it will give axes Y-X, but normalizeLPF accepts only Y-X-T or Y-X-T-E.');
         end
@@ -186,6 +187,39 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             testCase.verifyFalse(any(ismember({'apply_aggregate_function', 'calculateResponseFeatures'}, names)));
             testCase.verifyFalse(any(contains({reasons.reason}, 'it will give axes')), ...
                 'only the type rule applies to UMT data');
+        end
+
+        function reasonsSayWhetherTheTypeOrTheAxesRefuseTheFunction(testCase)
+            % 'type' reasons cannot be added (wiring refuses them); 'layout'
+            % reasons are advice: the tool asks before adding the function.
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            roi = pm.addStep('getDataFromROI', 'input', 'green.dat');
+            roiId = pm.nodes(strcmpi({pm.nodes.name}, roi)).id;
+            reasons = pm.functionConnectionReasons(roiId);
+            testCase.verifyNotEmpty(reasons);
+            testCase.verifyTrue(all(strcmp({reasons.kind}, 'type')), 'UMT output: only type reasons');
+
+            tag = pm.addStep('GSR', 'input', 'green.dat');
+            id = pm.nodes(strcmpi({pm.nodes.name}, tag)).id;
+            reasons = pm.functionConnectionReasons(id);
+            kinds = {reasons.kind};
+            testCase.verifyTrue(any(strcmp(kinds, 'type')) && any(strcmp(kinds, 'layout')));
+            testCase.verifyEqual(kinds{strcmp({reasons.name}, 'genAmplitudeMaps')}, 'layout');
+            testCase.verifyEqual(kinds{strcmp({reasons.name}, 'genVSM')}, 'type');
+
+            % The helper returns the kind with the reason.
+            figure = uifigure('Visible', 'off');
+            testCase.addTeardown(@() delete(figure));
+            tree = uitree(figure);
+            node = uitreenode(tree, 'Text', 'genAmplitudeMaps');
+            node.NodeData = struct('kind', 'function', 'name', 'genAmplitudeMaps');
+            applyFunctionConnectionCues(tree, reasons);
+            [reason, kind] = showFunctionConnectionReason(tree, 'genAmplitudeMaps');
+            testCase.verifyNotEmpty(reason);
+            testCase.verifyEqual(kind, 'layout');
+            [reason, kind] = showFunctionConnectionReason(tree, 'nothingListed');
+            testCase.verifyEmpty(reason);
+            testCase.verifyEmpty(kind);
         end
 
         function aFileSourceTakesTheTypeOfItsFormat(testCase)
