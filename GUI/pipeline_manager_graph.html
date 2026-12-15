@@ -83,6 +83,11 @@
     #folderStrip .fsCounts { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 5px; }
     #folderStrip .fsCounts b { font-weight: 700; color: var(--text); }
     #folderStrip .fsCounts .bad b { color: var(--err); }
+    .outcome { font-weight: 700; }
+    .outcome.ok { color: var(--ok); }
+    .outcome.warn { color: var(--warn); }
+    .outcome.err { color: var(--err); }
+    .outcome.neutral { color: var(--text2); }
     #folderStrip .fsDots { display: flex; flex-wrap: wrap; gap: 3px; }
     .dot { width: 12px; height: 12px; border-radius: 3px; box-sizing: border-box; border: 1px solid var(--border); background: var(--dot-wait); }
     .dot.done { background: var(--ok); border-color: transparent; }
@@ -439,6 +444,21 @@
       banner.style.display = "flex";
     }
 
+    // How a run ended: wording and colour follow the run status, so a run with errors never
+    // ends in a green "completed".
+    function outcomeInfo(outcome) {
+      const key = String(outcome || "").toLowerCase();
+      if (!key) { return null; }
+      const known = {
+        completed: { text: "completed", cls: "ok" },
+        completed_with_errors: { text: "finished with errors", cls: "warn" },
+        failed: { text: "failed", cls: "err" },
+        skipped: { text: "nothing to run", cls: "neutral" },
+        cancelled: { text: "cancelled", cls: "neutral" }
+      };
+      return known[key] || { text: key.replace(/_/g, " "), cls: "neutral" };
+    }
+
     // One dot per folder with the status counts (only once a run has started).
     function renderFolderStrip() {
       const strip = document.getElementById("folderStrip");
@@ -450,7 +470,9 @@
       }
       const c = run.counts || {};
       const labels = [["done", "done"], ["running", "running"], ["waiting", "waiting"], ["skipped", "skipped"], ["cancelled", "stopped"], ["failed", "failed"]];
-      let counts = '<span>' + (run.isActive ? "Run" : "Last run") + '</span>';
+      const outcome = run.isActive ? null : outcomeInfo(run.outcome);
+      let counts = '<span>' + (run.isActive ? "Run" : "Last run") +
+        (outcome ? ': <span class="outcome ' + outcome.cls + '">' + esc(outcome.text) + '</span>' : '') + '</span>';
       labels.forEach(function(l) {
         const n = Number(c[l[0]]) || 0;
         if (n > 0 || l[0] === "done" || l[0] === "failed") {

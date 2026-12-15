@@ -8,11 +8,11 @@
        (see pipelineHtmlTheme); the status colours have a light and a dark variant. */
     :root {
       --bg: #f0f0f0; --surface: #ffffff; --text: #000000; --text2: #5f6368; --border: #a6a6a6;
-      --accent: #2f78ff; --ok: #2f9e44; --err: #d14343; --neutral: #868e96;
+      --accent: #2f78ff; --ok: #2f9e44; --err: #d14343; --warn: #d48a00; --neutral: #868e96;
       --shadow: rgba(0,0,0,0.08); --track: #e3e6ea;
     }
     body[data-theme="dark"] {
-      --accent: #6aa7ff; --ok: #6fcf8a; --err: #ff8a8a; --neutral: #b0b6bd;
+      --accent: #6aa7ff; --ok: #6fcf8a; --err: #ff8a8a; --warn: #f0b13c; --neutral: #b0b6bd;
       --shadow: rgba(0,0,0,0.40); --track: rgba(255,255,255,0.14);
     }
 
@@ -61,6 +61,12 @@
       flex: none;
       color: var(--text);
     }
+
+    .outcome { font-weight: 700; }
+    .outcome.ok { color: var(--ok); }
+    .outcome.warn { color: var(--warn); }
+    .outcome.err { color: var(--err); }
+    .outcome.neutral { color: var(--text2); }
 
     #track {
       display: flex;
@@ -325,16 +331,34 @@
       render();
     }
 
-    // "Folder 2 of 5: name" while running, "Last run" afterwards.
-    function runInfoText() {
+    // How a run ended: wording and colour follow the run status, so a run with errors never
+    // ends in a green "completed".
+    function outcomeInfo(outcome) {
+      const key = String(outcome || "").toLowerCase();
+      if (!key) { return null; }
+      const known = {
+        completed: { text: "completed", cls: "ok" },
+        completed_with_errors: { text: "finished with errors", cls: "warn" },
+        failed: { text: "failed", cls: "err" },
+        skipped: { text: "nothing to run", cls: "neutral" },
+        cancelled: { text: "cancelled", cls: "neutral" }
+      };
+      return known[key] || { text: key.replace(/_/g, " "), cls: "neutral" };
+    }
+
+    // "Folder 2 of 5: name" while running; "Last run: <outcome>" afterwards (HTML, escaped).
+    function runInfoHtml() {
       const run = (model.runtime || {}).run;
       if (!run || !Number(run.numFolders)) { return ""; }
       if (run.isActive) {
         const idx = Number(run.currentFolderIndex);
         const name = run.currentFolderName ? ": " + run.currentFolderName : "";
-        return (Number.isFinite(idx) && idx > 0 ? "Folder " + idx + " of " + run.numFolders : run.numFolders + " folders") + name + "  🔒 read-only";
+        return esc((Number.isFinite(idx) && idx > 0 ? "Folder " + idx + " of " + run.numFolders : run.numFolders + " folders") + name) + "  🔒 read-only";
       }
-      return run.isFinished ? "Last run: " + run.numFolders + " folder(s)" : "";
+      if (!run.isFinished) { return ""; }
+      const outcome = outcomeInfo(run.outcome);
+      return "Last run: " + (outcome ? '<span class="outcome ' + outcome.cls + '">' + esc(outcome.text) + '</span> · ' : "") +
+        esc(run.numFolders) + " folder(s)";
     }
 
     function render() {
@@ -345,7 +369,7 @@
 
       document.body.classList.toggle("readonly", isReadOnly());
       note.textContent = model.note || "";
-      runInfo.textContent = runInfoText();
+      runInfo.innerHTML = runInfoHtml();
       track.innerHTML = "";
 
       if (!model.steps.length) {

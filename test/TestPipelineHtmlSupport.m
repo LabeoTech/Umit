@@ -77,6 +77,34 @@ classdef TestPipelineHtmlSupport < matlab.unittest.TestCase
             testCase.verifyFalse(m.payload().isFinished, 'a new run clears the finished flag');
         end
 
+        function monitorReportsHowTheRunEnded(testCase)
+            m = PipelineRunMonitor();
+            m.begin({'a'});
+            testCase.verifyEqual(m.payload().outcome, '', 'no outcome while the run is going');
+
+            cases = {'completed', 'completed'; 'completed_with_errors', 'completed_with_errors'; ...
+                'failed', 'failed'; 'skipped', 'skipped'};
+            for k = 1:size(cases, 1)
+                m.begin({'a'});
+                m.handleEvent(iEvt('runFinished', 'status', cases{k, 1}));
+                testCase.verifyEqual(m.payload().outcome, cases{k, 2});
+            end
+
+            m.begin({'a'});
+            m.handleEvent(iEvt('runFinished'));
+            testCase.verifyEqual(m.payload().outcome, 'completed', 'a finish without a status is a completion');
+
+            m.begin({'a', 'b'});
+            m.handleEvent(iEvt('folderStarted', 'folderIndex', 1, 'saveFolder', 'a'));
+            m.handleEvent(iEvt('runCancelled'));
+            testCase.verifyEqual(m.payload().outcome, 'cancelled');
+
+            m.begin({'a', 'b'});
+            m.handleEvent(iEvt('folderStarted', 'folderIndex', 1, 'saveFolder', 'a'));
+            m.handleEvent(iEvt('runFailed'));
+            testCase.verifyEqual(m.payload().outcome, 'failed');
+        end
+
         function monitorForgetsARunThatFailedBeforeAnyFolderStarted(testCase)
             m = PipelineRunMonitor();
             m.begin({'a', 'b'});

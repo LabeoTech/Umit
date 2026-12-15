@@ -23,6 +23,9 @@ classdef PipelineRunMonitor < handle
         RunningStepID double = NaN
         IsActive logical = false
         IsFinished logical = false
+        % How the run ended, once it has: 'completed', 'completed_with_errors',
+        % 'failed', 'skipped' (nothing to run) or 'cancelled'; '' while running.
+        Outcome string = ""
     end
 
     properties (Access = private)
@@ -53,6 +56,7 @@ classdef PipelineRunMonitor < handle
             obj.RunningStepID = NaN;
             obj.IsActive = false;
             obj.IsFinished = false;
+            obj.Outcome = "";
             obj.StepIDs = zeros(0, 1);
             obj.StepDone = zeros(0, 1);
             obj.StepFailedFolders = cell(0, 1);
@@ -137,17 +141,23 @@ classdef PipelineRunMonitor < handle
                             obj.FolderStatus(obj.CurrentFolder) == "running"
                         obj.FolderStatus(obj.CurrentFolder) = "cancelled";
                     end
-                    obj.finish();
+                    obj.finish("cancelled");
 
                 case 'runfinished'
-                    obj.finish();
+                    % The run status ("completed", "completed_with_errors", "failed",
+                    % "skipped") is the status of the event.
+                    outcome = "completed";
+                    if isfield(evt, 'status') && strlength(string(evt.status)) > 0
+                        outcome = lower(string(evt.status));
+                    end
+                    obj.finish(outcome);
 
                 case 'runfailed'
                     % A run rejected before any folder started has nothing to show.
                     if isnan(obj.CurrentFolder) && all(obj.FolderStatus == "waiting")
                         obj.reset();
                     else
-                        obj.finish();
+                        obj.finish("failed");
                     end
             end
         end
@@ -198,6 +208,7 @@ classdef PipelineRunMonitor < handle
             payload = struct( ...
                 'isActive', obj.IsActive, ...
                 'isFinished', obj.IsFinished, ...
+                'outcome', char(obj.Outcome), ...
                 'numFolders', n, ...
                 'currentFolderIndex', obj.CurrentFolder, ...
                 'currentFolderName', currentName, ...
@@ -215,9 +226,10 @@ classdef PipelineRunMonitor < handle
     end
 
     methods (Access = private)
-        function finish(obj)
+        function finish(obj, outcome)
             obj.IsActive = false;
             obj.IsFinished = true;
+            obj.Outcome = string(outcome);
             obj.RunningStepID = NaN;
         end
 
