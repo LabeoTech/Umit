@@ -66,6 +66,24 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerDa
             testCase.verifyEqual(reason, "sameFile");
         end
 
+        function aLoneFileSourceCanBeReplacedByTheShownFile(testCase)
+            % A pipeline that has only a file source has no connection yet. Deciding
+            % about the input, and removing the old source, must work on it too.
+            pm = PipelineManager(testCase.Folder, '', testCase.ProjectRoot);
+            [oldTag, oldID] = pm.ensureFileSourceStep(fullfile(testCase.Folder, 'green.dat'));
+            other = fullfile(testCase.Folder, 'other.dat');
+            saveData(other, testCase.Base * 5, 'DimNames', {'Y', 'X', 'T'}, 'FrameRateHz', 10);
+
+            [action, reason] = pm.chooseDataViewerSource(other, oldID);
+            testCase.verifyEqual(action, "swap");
+
+            [newTag, ~] = pm.ensureFileSourceStep(other);
+            pm.rmStep(oldTag);
+
+            testCase.verifyEqual({pm.nodes.name}, {newTag}, 'only the shown file remains as a source');
+            testCase.verifyNotEmpty(reason);
+        end
+
         function swapsToAnUnrelatedShownFile(testCase)
             [pm, ~] = testCase.firstRun({'pmSkipStepA'});
             other = fullfile(testCase.Folder, 'other.dat');

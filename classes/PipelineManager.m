@@ -69,7 +69,11 @@ classdef PipelineManager < handle
         SaveFolderList cell % List of Save folders
         RawFolderList cell = {'Missing'} % List of Raw folders corresponding to the items in SaveFolderList.
         nodes struct       % struct array
-        connections struct % struct array
+        % struct array; an empty list keeps the fields, so that code reading
+        % [obj.connections.sourceNodeID] works on a pipeline without connections.
+        connections struct = struct('sourceNodeID', {}, 'targetNodeID', {}, ...
+            'sourceOutputName', {}, 'targetInputName', {}, ...
+            'sourceOutputType', {}, 'targetInputType', {}, 'selectedFile', {})
         nextNodeID    % incremental unique ID
         activeLeafNodeID
         globalPipeLog table
