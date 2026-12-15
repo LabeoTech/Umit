@@ -4,82 +4,119 @@
   <meta charset="utf-8">
   <title>Pipeline Graph</title>
   <style>
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #f4f5f7; font-family: Arial, Helvetica, sans-serif; }
+    /* Colours follow the figure's theme: MATLAB sends --bg/--surface/--text/--text2/--border
+       (see pipelineHtmlTheme); the status colours below have a light and a dark variant. */
+    :root {
+      --bg: #f0f0f0; --surface: #ffffff; --text: #000000; --text2: #5f6368; --border: #a6a6a6;
+      --accent: #2f78ff; --ok: #2f9e44; --warn: #d48a00; --err: #d14343; --purple: #7c4dff; --neutral: #868e96;
+      --hover: rgba(47,120,255,0.12); --shadow: rgba(0,0,0,0.12); --shadow-strong: rgba(0,0,0,0.18);
+      --dot-wait: #ffffff;
+    }
+    body[data-theme="dark"] {
+      --accent: #6aa7ff; --ok: #6fcf8a; --warn: #f0b13c; --err: #ff8a8a; --purple: #b39dff; --neutral: #b0b6bd;
+      --hover: rgba(255,255,255,0.12); --shadow: rgba(0,0,0,0.40); --shadow-strong: rgba(0,0,0,0.55);
+      --dot-wait: rgba(255,255,255,0.10);
+    }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: Arial, Helvetica, sans-serif; }
     #root { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: grab; }
     #root.panning { cursor: grabbing; user-select: none; }
     #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
     #edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 0; }
     #nodeLayer { position: absolute; inset: 0; z-index: 1; }
     #edgeLabels { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-    #hint { position: absolute; top: 18px; left: 18px; color: #7a7a7a; font-size: 13px; z-index: 3; }
-    #viewControls { position: absolute; right: 12px; bottom: 12px; z-index: 1100; display: none; align-items: center; gap: 4px; background: #ffffff; border: 1px solid #cfd5dc; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); padding: 3px 6px; font-size: 12px; color: #2f3440; cursor: default; user-select: none; }
-    #viewControls button { border: 1px solid transparent; background: transparent; border-radius: 999px; min-width: 26px; height: 24px; padding: 0 8px; font-size: 14px; line-height: 1; cursor: pointer; color: #2f3440; }
-    #viewControls button:hover { background: #eef4ff; border-color: #cfd5dc; }
+    #hint { position: absolute; top: 18px; left: 18px; color: var(--text2); font-size: 13px; z-index: 3; }
+    #viewControls { position: absolute; right: 12px; bottom: 12px; z-index: 1100; display: none; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 2px 8px var(--shadow); padding: 3px 6px; font-size: 12px; color: var(--text); cursor: default; user-select: none; }
+    #viewControls button { border: 1px solid transparent; background: transparent; border-radius: 999px; min-width: 26px; height: 24px; padding: 0 8px; font-size: 14px; line-height: 1; cursor: pointer; color: var(--text); }
+    #viewControls button:hover { background: var(--hover); border-color: var(--border); }
     #viewControls #fitBtn { font-size: 12px; }
-    #zoomLabel { min-width: 40px; text-align: center; color: #5f6368; font-variant-numeric: tabular-nums; }
-    #hoverCard { position: fixed; z-index: 1200; max-width: 420px; background: #ffffff; border: 1px solid #cfd5dc; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); padding: 10px 12px; display: none; pointer-events: none; white-space: pre-wrap; font-size: 12px; color: #2f3440; line-height: 1.35; }
-    #modeBanner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1250; display: none; align-items: center; gap: 12px; background: #ffffff; border: 1px solid #cfd5dc; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,0.16); padding: 8px 12px; font-size: 12px; color: #2f3440; }
-    #modeBanner button { border: 1px solid #cfd5dc; background: #f8f9fb; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
-    #modeBanner button:hover { background: #eef4ff; }
-    #choicePopup { position: fixed; z-index: 1300; min-width: 240px; max-width: 360px; background: #ffffff; border: 1px solid #cfd5dc; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); display: none; overflow: hidden; }
-    .choiceHeader { padding: 8px 10px; font-size: 11px; font-weight: 700; color: #5f6368; border-bottom: 1px solid #eef1f4; text-transform: uppercase; letter-spacing: 0.04em; }
+    #zoomLabel { min-width: 40px; text-align: center; color: var(--text2); font-variant-numeric: tabular-nums; }
+    #hoverCard { position: fixed; z-index: 1200; width: max-content; max-width: 340px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px var(--shadow-strong); padding: 9px 12px; display: none; pointer-events: none; font-size: 12px; color: var(--text); line-height: 1.45; }
+    #hoverCard .hcTitle { font-weight: 700; margin-bottom: 2px; }
+    #hoverCard .hcSec { color: var(--text2); font-size: 11px; margin: 7px 0 2px; }
+    #hoverCard .hcRow { display: flex; justify-content: space-between; gap: 14px; }
+    #hoverCard .hcRow > span:first-child { color: var(--text2); }
+    #hoverCard .hcChanged { color: var(--accent); }
+    #hoverCard .hcMore { color: var(--text2); font-size: 11px; }
+    .tag { font-size: 11px; padding: 0 7px; border-radius: 6px; border: 1px solid transparent; }
+    .tag.running { color: var(--accent); border-color: var(--accent); }
+    .tag.failed { color: var(--err); border-color: var(--err); }
+    .tag.skipped { color: var(--warn); border-color: var(--warn); }
+    #modeBanner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1250; display: none; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 6px 20px var(--shadow-strong); padding: 8px 12px; font-size: 12px; color: var(--text); }
+    #modeBanner button { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    #modeBanner button:hover { background: var(--hover); }
+    #runBanner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1240; display: none; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; padding: 5px 14px; font-size: 12px; color: var(--text); white-space: nowrap; pointer-events: none; }
+    #runBanner.stopping { border-color: var(--warn); }
+    #choicePopup { position: fixed; z-index: 1300; min-width: 240px; max-width: 360px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow-strong); display: none; overflow: hidden; }
+    .choiceHeader { padding: 8px 10px; font-size: 11px; font-weight: 700; color: var(--text2); border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: 0.04em; }
     .choiceItem { padding: 10px 12px; font-size: 12px; cursor: pointer; }
-    .choiceItem:hover { background: #eef4ff; }
-    .node { position: absolute; width: 190px; height: 76px; box-sizing: border-box; border: 1px solid #c8ccd3; border-radius: 12px; background: #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.08); padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; transition: opacity 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease; }
-    .node.folder { background: #f7fbff; }
-    .node.selected { border: 2px solid #2f78ff; box-shadow: 0 0 0 2px rgba(47,120,255,0.15); }
-    .node.error { border-color: #d14343; box-shadow: 0 0 0 2px rgba(209,67,67,0.12); }
-    .node.warning { border-color: #d48a00; box-shadow: 0 0 0 2px rgba(212,138,0,0.12); }
-    .node.nonblocking { border-color: #c97300; border-style: dashed; box-shadow: 0 0 0 2px rgba(201,115,0,0.14); }
-    .node.reconnectTarget { border-color: #7c4dff; box-shadow: 0 0 0 2px rgba(124,77,255,0.16); }
-    .node.reconnectCandidate { border-color: #1f8f4e; box-shadow: 0 0 0 2px rgba(31,143,78,0.16); }
+    .choiceItem:hover { background: var(--hover); }
+    .node { position: absolute; width: 190px; height: 76px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 2px 8px var(--shadow); padding: 8px 12px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; transition: opacity 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease; }
+    .node.folder { box-shadow: inset 0 0 0 999px rgba(47,120,255,0.07), 0 2px 8px var(--shadow); }
+    .node.selected { border: 2px solid var(--accent); box-shadow: 0 0 0 2px rgba(47,120,255,0.15); }
+    .node.error { border-color: var(--err); box-shadow: 0 0 0 2px rgba(209,67,67,0.14); }
+    .node.warning { border-color: var(--warn); box-shadow: 0 0 0 2px rgba(212,138,0,0.14); }
+    .node.nonblocking { border-color: var(--warn); border-style: dashed; box-shadow: 0 0 0 2px rgba(201,115,0,0.14); }
+    .node.reconnectTarget { border-color: var(--purple); box-shadow: 0 0 0 2px rgba(124,77,255,0.18); }
+    .node.reconnectCandidate { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(31,143,78,0.18); }
     .node.reconnectMuted { opacity: 0.35; }
-    .node.ghostSource { border-style: dashed; border-color: #1f8f4e; background: #f5fbf7; }
+    .node.ghostSource { border-style: dashed; border-color: var(--ok); box-shadow: inset 0 0 0 999px rgba(31,143,78,0.08); }
     .nodeHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .subtitle { font-size: 12px; color: #5f6368; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .subtitle { font-size: 12px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .iconRow { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .icon { font-size: 13px; line-height: 1; }
-    .edgePath { stroke: #8c99a5; stroke-width: 2; fill: none; }
-    .edgeLabelPill { position: absolute; transform: translate(-50%, -50%); padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,0.97); border: 1px solid #d7dce3; box-shadow: 0 1px 4px rgba(0,0,0,0.10); font-size: 10px; color: #374151; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-    #menu { position: fixed; z-index: 1000; min-width: 190px; background: #ffffff; border: 1px solid #cfd5dc; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); display: none; overflow: hidden; }
+    .prog { font-size: 11px; color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prog .bad { color: var(--err); }
+    .progBar { height: 4px; border-radius: 2px; background: var(--bg); margin-top: 3px; overflow: hidden; }
+    .progBar i { display: block; height: 100%; background: var(--accent); }
+    .node.runtime-passed .progBar i { background: var(--ok); }
+    .edgePath { stroke: var(--text2); stroke-width: 2; fill: none; }
+    .edgeLabelPill { position: absolute; transform: translate(-50%, -50%); padding: 2px 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 1px 4px var(--shadow); font-size: 10px; color: var(--text); white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+    #menu { position: fixed; z-index: 1000; min-width: 190px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px var(--shadow-strong); display: none; overflow: hidden; }
     .menuItem { padding: 10px 12px; font-size: 12px; cursor: pointer; }
-    .menuItem:hover { background: #eef4ff; }
-    .menuItem.disabled { color: #9aa0a6; cursor: default; background: #ffffff; }
-    .menuItem.disabled:hover { background: #ffffff; }
+    .menuItem:hover { background: var(--hover); }
+    .menuItem.disabled { color: var(--text2); cursor: default; background: var(--surface); }
+    .menuItem.disabled:hover { background: var(--surface); }
 
-    /* Runtime execution state ------------------------------------------------ */
-    body.interaction-disabled {
-      cursor: progress;
-    }
-    body.interaction-disabled .node,
+    /* Folder strip: one dot per folder, with the counts ----------------------- */
+    #folderStrip { position: absolute; left: 12px; bottom: 10px; right: 170px; z-index: 1050; display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 11px; color: var(--text2); cursor: default; max-height: 96px; overflow: auto; }
+    #folderStrip .fsCounts { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 5px; }
+    #folderStrip .fsCounts b { font-weight: 700; color: var(--text); }
+    #folderStrip .fsCounts .bad b { color: var(--err); }
+    #folderStrip .fsDots { display: flex; flex-wrap: wrap; gap: 3px; }
+    .dot { width: 12px; height: 12px; border-radius: 3px; box-sizing: border-box; border: 1px solid var(--border); background: var(--dot-wait); }
+    .dot.done { background: var(--ok); border-color: transparent; }
+    .dot.running { background: var(--accent); border-color: transparent; }
+    .dot.failed { background: var(--err); border-color: transparent; }
+    .dot.skipped { background: var(--neutral); border-color: transparent; }
+    .dot.cancelled { background: var(--warn); border-color: transparent; }
+
+    /* Runtime execution state: read-only while running ----------------------- */
+    body.interaction-disabled .node { cursor: default; }
     body.interaction-disabled .choiceItem,
-    body.interaction-disabled .menuItem,
-    body.interaction-disabled button {
-      pointer-events: none !important;
+    body.interaction-disabled .menuItem { pointer-events: none !important; }
+    .runtime-running {
+      border-color: var(--accent) !important;
+      box-shadow: 0 0 0 3px rgba(47,128,237,0.20), 0 8px 22px rgba(47,128,237,0.18) !important;
+    }
+    .runtime-stopping {
+      border-color: var(--warn) !important;
+      box-shadow: 0 0 0 3px rgba(204,122,0,0.22), 0 8px 22px rgba(204,122,0,0.18) !important;
+    }
+    .runtime-passed {
+      border-color: var(--ok) !important;
+    }
+    .runtime-failed {
+      border-color: var(--err) !important;
+      box-shadow: 0 0 0 3px rgba(201,42,42,0.18) !important;
+    }
+    .runtime-skipped {
+      border-color: var(--neutral) !important;
+      opacity: 0.70;
     }
     .runtime-pending {
       opacity: 0.38;
       filter: grayscale(0.65);
-    }
-    .runtime-running {
-      border-color: #2f80ed !important;
-      box-shadow: 0 0 0 3px rgba(47,128,237,0.20), 0 8px 22px rgba(47,128,237,0.18) !important;
-    }
-    .runtime-stopping {
-      border-color: #cc7a00 !important;
-      box-shadow: 0 0 0 3px rgba(204,122,0,0.22), 0 8px 22px rgba(204,122,0,0.18) !important;
-    }
-    .runtime-passed {
-      border-color: #2f9e44 !important;
-    }
-    .runtime-failed {
-      border-color: #c92a2a !important;
-      box-shadow: 0 0 0 3px rgba(201,42,42,0.18) !important;
-    }
-    .runtime-skipped {
-      border-color: #868e96 !important;
-      opacity: 0.70;
     }
     .runtime-icon {
       position: absolute;
@@ -92,48 +129,17 @@
       line-height: 16px;
       text-align: center;
       font-weight: 700;
-      background: #ffffff;
-      color: #495057;
-      border: 1px solid #cfd5dc;
+      background: var(--surface);
+      color: var(--text2);
+      border: 1px solid var(--border);
       z-index: 10;
       box-sizing: border-box;
     }
-    .runtime-passed .runtime-icon {
-      background: #2f9e44;
-      border-color: #2f9e44;
-      color: #ffffff;
-    }
-    .runtime-failed .runtime-icon {
-      background: #c92a2a;
-      border-color: #c92a2a;
-      color: #ffffff;
-    }
-    .runtime-running .runtime-icon {
-      background: #2f80ed;
-      border-color: #2f80ed;
-      color: #ffffff;
-    }
-    .runtime-stopping .runtime-icon {
-      background: #cc7a00;
-      border-color: #cc7a00;
-      color: #ffffff;
-    }
-    .runtime-skipped .runtime-icon {
-      background: #868e96;
-      border-color: #868e96;
-      color: #ffffff;
-    }
-    #interactionLock {
-      position: fixed;
-      inset: 0;
-      z-index: 2000;
-      display: none;
-      background: rgba(255,255,255,0.01);
-      pointer-events: auto;
-    }
-    body.interaction-disabled #interactionLock {
-      display: block;
-    }
+    .runtime-passed .runtime-icon { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+    .runtime-failed .runtime-icon { background: var(--err); border-color: var(--err); color: var(--surface); }
+    .runtime-running .runtime-icon { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+    .runtime-stopping .runtime-icon { background: var(--warn); border-color: var(--warn); color: var(--surface); }
+    .runtime-skipped .runtime-icon { background: var(--neutral); border-color: var(--neutral); color: var(--surface); }
   </style>
 </head>
 <body>
@@ -161,7 +167,8 @@
       <button onclick="cancelReconnectMode()">Cancel</button>
     </div>
     <div id="choicePopup"></div>
-    <div id="interactionLock" title="Interactions are disabled while the pipeline is running."></div>
+    <div id="runBanner"></div>
+    <div id="folderStrip"></div>
   </div>
 
   <script>
@@ -169,6 +176,8 @@
     let model = { nodes: [], edges: [], selectedNodeID: null, reconnectMode: false, reconnectBanner: "", reconnectGhost: null, runtime: {} };
     let contextNode = null;
     let hoverTimer = null;
+    let hoverNodeID = null;
+    let lastPointer = null;
     const hoverDelayMs = 450;
 
     // Viewport (pan/zoom) state. While userAdjusted is false the graph is re-fitted
@@ -214,6 +223,7 @@
       model.reconnectBanner = d.reconnectBanner || "";
       model.reconnectGhost = d.reconnectGhost || null;
       model.runtime = d.runtime || {};
+      applyTheme(model.runtime.theme);
 
       // A different node set/layout (step added, removed, moved) re-fits the view;
       // selection and runtime updates keep whatever pan/zoom the user chose.
@@ -233,6 +243,40 @@
 
     function getRuntime() {
       return model && model.runtime ? model.runtime : {};
+    }
+
+    // Colours of the hosting figure (see pipelineHtmlTheme): page, cards, text, outlines.
+    function applyTheme(theme) {
+      if (!theme) { return; }
+      const root = document.documentElement.style;
+      document.body.setAttribute("data-theme", theme.mode === "dark" ? "dark" : "light");
+      if (theme.background) { root.setProperty("--bg", theme.background); }
+      if (theme.surface) { root.setProperty("--surface", theme.surface); }
+      if (theme.text) { root.setProperty("--text", theme.text); }
+      if (theme.textSecondary) { root.setProperty("--text2", theme.textSecondary); }
+      if (theme.border) { root.setProperty("--border", theme.border); }
+    }
+
+    // Folder and step status of the run (PipelineRunMonitor), or null when there is none.
+    function getRun() {
+      const run = getRuntime().run;
+      if (!run || !Number(run.numFolders)) { return null; }
+      return run;
+    }
+
+    function getStepProgress(node) {
+      const run = getRun();
+      if (!run || !node) { return null; }
+      const steps = normalizeToArray(run.steps);
+      let found = null;
+      steps.forEach(function(s) { if (idEquals(s.stepID, node.id)) { found = s; } });
+      return found;
+    }
+
+    function folderTotals(run) {
+      const counts = run.counts || {};
+      const skipped = Number(counts.skipped) || 0;
+      return { total: Math.max(0, Number(run.numFolders) - skipped), skipped: skipped };
     }
 
     function normalizeID(value) {
@@ -293,6 +337,19 @@
     }
 
     function getNodeRuntimeState(node) {
+      // With a run monitor the state of a step covers all folders: running now, or done in all.
+      const run = getRun();
+      if (run && (run.isActive || run.isFinished)) {
+        const progress = getStepProgress(node);
+        if (progress && progress.running) {
+          return getRuntime().isStopping ? "stopping" : "running";
+        }
+        if (progress && folderTotals(run).total > 0 && Number(progress.done) >= folderTotals(run).total) {
+          return "passed";
+        }
+        return "idle";
+      }
+
       if (node && node.runtimeState && String(node.runtimeState).toLowerCase() !== "idle") {
         return String(node.runtimeState).toLowerCase();
       }
@@ -352,6 +409,8 @@
       return icon;
     }
 
+    // While a pipeline runs the graph is read-only: zoom, pan and hover keep working, but
+    // nothing that changes the pipeline or its selection is allowed.
     function interactionIsLocked() {
       const runtime = getRuntime();
       return !!runtime.interactionDisabled || !!runtime.isRunning;
@@ -362,8 +421,112 @@
       if (interactionIsLocked()) {
         hideMenu();
         hideChoicePopup();
-        hideHover();
       }
+      renderRunBanner();
+    }
+
+    function renderRunBanner() {
+      const banner = document.getElementById("runBanner");
+      const runtime = getRuntime();
+      if (!interactionIsLocked()) {
+        banner.style.display = "none";
+        return;
+      }
+      banner.className = runtime.isStopping ? "stopping" : "";
+      banner.textContent = runtime.isStopping
+        ? "Stopping: waiting for the current function to finish"
+        : "Running: the graph is read-only (zoom, pan and hover still work)";
+      banner.style.display = "flex";
+    }
+
+    // One dot per folder with the status counts (only once a run has started).
+    function renderFolderStrip() {
+      const strip = document.getElementById("folderStrip");
+      const run = getRun();
+      if (!run || !(run.isActive || run.isFinished) || !model.nodes.length) {
+        strip.style.display = "none";
+        strip.innerHTML = "";
+        return;
+      }
+      const c = run.counts || {};
+      const labels = [["done", "done"], ["running", "running"], ["waiting", "waiting"], ["skipped", "skipped"], ["cancelled", "stopped"], ["failed", "failed"]];
+      let counts = '<span>' + (run.isActive ? "Run" : "Last run") + '</span>';
+      labels.forEach(function(l) {
+        const n = Number(c[l[0]]) || 0;
+        if (n > 0 || l[0] === "done" || l[0] === "failed") {
+          counts += '<span class="' + (l[0] === "failed" && n > 0 ? "bad" : "") + '"><b>' + n + '</b> ' + l[1] + '</span>';
+        }
+      });
+      let dots = "";
+      normalizeToArray(run.folders).forEach(function(f) {
+        const label = f.name + ": " + f.status;
+        dots += '<div class="dot ' + esc(f.status) + '" title="' + esc(label) + '"></div>';
+      });
+      strip.innerHTML = '<div class="fsCounts">' + counts + '</div><div class="fsDots">' + dots + '</div>';
+      strip.style.display = "block";
+    }
+
+    // Folders done and a thin progress bar inside the node, once a run has started.
+    function nodeProgressHtml(n) {
+      const run = getRun();
+      if (!run || !(run.isActive || run.isFinished) || n.kind === "folder" || n.isExecutable === false) { return ""; }
+      const progress = getStepProgress(n);
+      const total = folderTotals(run).total;
+      const done = progress ? Number(progress.done) || 0 : 0;
+      const failed = progress ? Number(progress.failed) || 0 : 0;
+      const pct = total > 0 ? Math.min(100, Math.round(100 * done / total)) : 0;
+      return '<div class="prog">' + done + ' of ' + total + ' folders' + (failed ? ' · <span class="bad">' + failed + ' failed</span>' : '') +
+        '</div><div class="progBar"><i style="width:' + pct + '%"></i></div>';
+    }
+
+    // Rich hover card of a step: parameters, folder progress and save-as names.
+    function nodeHoverHtml(n) {
+      const params = normalizeToArray(n.params);
+      const saveAs = normalizeToArray(n.saveAs);
+      const run = getRun();
+      const progress = (run && (run.isActive || run.isFinished)) ? getStepProgress(n) : null;
+      const hasRun = !!(run && (run.isActive || run.isFinished));
+      if (!params.length && !saveAs.length && !hasRun) {
+        return n.hoverText ? esc(n.hoverText).replace(/\n/g, "<br>") : "";
+      }
+
+      let html = '<div class="hcTitle">' + esc(n.stepTag || n.funcName || "") + '</div>';
+
+      if (params.length) {
+        html += '<div class="hcSec">Parameters (changed values in colour)</div>';
+        params.forEach(function(p) {
+          const changed = normalizeBoolean(p.changed);
+          html += '<div class="hcRow"><span>' + esc(p.name) + '</span><span class="' + (changed ? "hcChanged" : "") + '">' +
+            esc(p.value) + (changed ? ' (default ' + esc(p.default) + ')' : '') + '</span></div>';
+        });
+      }
+
+      if (hasRun && n.kind !== "folder" && n.isExecutable !== false) {
+        const totals = folderTotals(run);
+        const done = progress ? Number(progress.done) || 0 : 0;
+        html += '<div class="hcSec">Folders: ' + done + ' of ' + totals.total + ' done</div>';
+        let exceptions = [];
+        if (progress) {
+          normalizeToArray(progress.exceptions).forEach(function(e) { exceptions.push({ name: e.name, status: e.status }); });
+        }
+        normalizeToArray(run.folders).forEach(function(f) {
+          if (f.status === "skipped") { exceptions.push({ name: f.name, status: "skipped" }); }
+        });
+        const shown = exceptions.slice(0, 3);
+        shown.forEach(function(e) {
+          const label = e.status === "running" ? "Running" : (e.status === "failed" ? "Failed" : "Skipped");
+          html += '<div class="hcRow"><span>' + esc(e.name) + '</span><span class="tag ' + esc(e.status) + '">' + label + '</span></div>';
+        });
+        if (exceptions.length > shown.length) {
+          html += '<div class="hcMore">+' + (exceptions.length - shown.length) + ' more (see the dots below)</div>';
+        }
+      }
+
+      if (saveAs.length) {
+        html += '<div class="hcSec">Save as</div>';
+        saveAs.forEach(function(line) { html += '<div>' + esc(line) + '</div>'; });
+      }
+      return html;
     }
 
     function render() {
@@ -376,11 +539,14 @@
       const modeBanner = document.getElementById("modeBanner");
       const modeBannerText = document.getElementById("modeBannerText");
 
+      // A refresh during a run (every progress event) must not close a card the pointer is on.
+      const hoveringID = hoverNodeID;
       nodeLayer.innerHTML = "";
       edgeLabels.innerHTML = "";
       svg.innerHTML = "";
       hideHover();
       hideChoicePopup();
+      renderFolderStrip();
 
       if (model.reconnectMode && model.reconnectBanner) {
         modeBanner.style.display = "flex";
@@ -448,9 +614,10 @@
             <div class="title">${esc(n.stepTag || "")}</div>
             <div class="iconRow">${icons}</div>
           </div>
-          <div class="subtitle">${esc(n.funcName || "")}</div>`;
+          <div class="subtitle">${esc(n.funcName || "")}</div>${nodeProgressHtml(n)}`;
 
-        const runtimeIcon = makeRuntimeIcon(n, runtimeState);
+        const hasRunState = !!(getRun() && (getRun().isActive || getRun().isFinished));
+        const runtimeIcon = makeRuntimeIcon(hasRunState ? null : n, runtimeState);
         if (runtimeIcon) {
           el.appendChild(runtimeIcon);
         }
@@ -485,19 +652,28 @@
         });
 
         el.addEventListener("mouseenter", function(ev) {
-          scheduleHover(n.hoverText || "", ev.clientX, ev.clientY);
+          hoverNodeID = n.id;
+          lastPointer = { x: ev.clientX, y: ev.clientY };
+          scheduleHover(nodeHoverHtml(n), ev.clientX, ev.clientY);
         });
 
         el.addEventListener("mousemove", function(ev) {
+          lastPointer = { x: ev.clientX, y: ev.clientY };
           moveHover(ev.clientX, ev.clientY);
         });
 
         el.addEventListener("mouseleave", function() {
+          hoverNodeID = null;
           cancelHover();
           hideHover();
         });
 
         nodeLayer.appendChild(el);
+
+        if (hoveringID !== null && n.id === hoveringID && lastPointer) {
+          const html = nodeHoverHtml(n);
+          if (html) { showHover(html, lastPointer.x, lastPointer.y); }
+        }
       });
 
       if (model.reconnectMode && model.reconnectGhost) {
@@ -526,7 +702,7 @@
         });
 
         ghost.addEventListener("mouseenter", function(ev) {
-          scheduleHover(g.hoverText || "", ev.clientX, ev.clientY);
+          scheduleHover(esc(g.hoverText || ""), ev.clientX, ev.clientY);
         });
 
         ghost.addEventListener("mousemove", function(ev) {
@@ -644,7 +820,6 @@
     }
 
     function zoomByStep(factor) {
-      if (interactionIsLocked()) { return; }
       hideHover();
       const rect = document.getElementById("root").getBoundingClientRect();
       zoomAt(factor, rect.width / 2, rect.height / 2);
@@ -654,7 +829,7 @@
       const root = document.getElementById("root");
 
       root.addEventListener("wheel", function(ev) {
-        if (interactionIsLocked() || !view.contentW) { return; }
+        if (!view.contentW) { return; }
         ev.preventDefault();
         hideHover();
         hideMenu();
@@ -664,8 +839,8 @@
       }, { passive: false });
 
       root.addEventListener("mousedown", function(ev) {
-        if (ev.button !== 0 || interactionIsLocked() || !view.contentW) { return; }
-        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner")) { return; }
+        if (ev.button !== 0 || !view.contentW) { return; }
+        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner, #folderStrip")) { return; }
         panState = { x: ev.clientX, y: ev.clientY, tx: view.tx, ty: view.ty, moved: false };
       });
 
@@ -693,8 +868,8 @@
       });
 
       root.addEventListener("dblclick", function(ev) {
-        if (interactionIsLocked() || !view.contentW) { return; }
-        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner")) { return; }
+        if (!view.contentW) { return; }
+        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner, #folderStrip")) { return; }
         restoreView();
       });
 
@@ -833,14 +1008,15 @@
       menu.style.display = "none";
     }
 
-    function scheduleHover(text, x, y) {
-      if (interactionIsLocked() || panState) { return; }
+    // The card content is HTML built by this page (nodeHoverHtml); every value in it is escaped.
+    function scheduleHover(html, x, y) {
+      if (panState) { return; }
       cancelHover();
-      if (!text) {
+      if (!html) {
         return;
       }
       hoverTimer = window.setTimeout(function() {
-        showHover(text, x, y);
+        showHover(html, x, y);
         hoverTimer = null;
       }, hoverDelayMs);
     }
@@ -852,13 +1028,13 @@
       }
     }
 
-    function showHover(text, x, y) {
-      if (!text) {
+    function showHover(html, x, y) {
+      if (!html) {
         hideHover();
         return;
       }
       const card = document.getElementById("hoverCard");
-      card.textContent = text;
+      card.innerHTML = html;
       card.style.display = "block";
       moveHover(x, y);
     }
@@ -886,7 +1062,7 @@
       cancelHover();
       const card = document.getElementById("hoverCard");
       card.style.display = "none";
-      card.textContent = "";
+      card.innerHTML = "";
     }
 
     function menuAction(action) {

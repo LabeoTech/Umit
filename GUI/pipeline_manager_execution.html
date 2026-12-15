@@ -4,31 +4,62 @@
   <meta charset="utf-8">
   <title>Execution Order</title>
   <style>
+    /* Colours follow the figure's theme: MATLAB sends --bg/--surface/--text/--text2/--border
+       (see pipelineHtmlTheme); the status colours have a light and a dark variant. */
+    :root {
+      --bg: #f0f0f0; --surface: #ffffff; --text: #000000; --text2: #5f6368; --border: #a6a6a6;
+      --accent: #2f78ff; --ok: #2f9e44; --err: #d14343; --neutral: #868e96;
+      --shadow: rgba(0,0,0,0.08); --track: #e3e6ea;
+    }
+    body[data-theme="dark"] {
+      --accent: #6aa7ff; --ok: #6fcf8a; --err: #ff8a8a; --neutral: #b0b6bd;
+      --shadow: rgba(0,0,0,0.40); --track: rgba(255,255,255,0.14);
+    }
+
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      overflow: auto;
-      background: #f4f5f7;
+      overflow: hidden;
+      background: var(--bg);
       font-family: Arial, Helvetica, sans-serif;
-      color: #202124;
+      color: var(--text);
     }
 
     #root {
       padding: 8px 10px;
       box-sizing: border-box;
-      min-width: 100%;
+      width: 100%;
+      height: 100%;
     }
 
-    #note {
-      color: #6b7280;
+    #header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--text2);
       font-size: 11px;
       line-height: 1.25;
       margin-bottom: 7px;
       white-space: nowrap;
+    }
+
+    /* The step strip scrolls on its own, so the header stays in place. */
+    #viewport {
+      overflow: auto;
+      height: calc(100% - 22px);
+    }
+
+    #note {
       overflow: hidden;
       text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    #runInfo {
+      flex: none;
+      color: var(--text);
     }
 
     #track {
@@ -50,22 +81,34 @@
       max-width: 142px;
       height: 54px;
       padding: 6px 9px;
-      background: #ffffff;
-      border: 1px solid #d2d6dd;
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 10px;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      box-shadow: 0 1px 4px var(--shadow);
       cursor: pointer;
       box-sizing: border-box;
     }
 
+    body.readonly .step { cursor: default; }
+
     .step:hover {
-      border-color: #aeb7c2;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      border-color: var(--text2);
     }
 
     .step.selected {
-      border: 2px solid #2f78ff;
-      box-shadow: 0 0 0 2px rgba(47,120,255,0.12);
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 2px rgba(47,120,255,0.14);
+    }
+
+    .step.passed { border-color: var(--ok); }
+    .step.failed { border-color: var(--err); }
+    .step.skipped { border-color: var(--neutral); opacity: 0.75; }
+    .step.running {
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 3px rgba(47,128,237,0.20);
+    }
+    .step.stopping {
+      border: 2px solid #cc7a00;
     }
 
     .stepHeader {
@@ -86,7 +129,7 @@
     }
 
     .stepTag {
-      color: #5f6368;
+      color: var(--text2);
       font-size: 10px;
       white-space: nowrap;
       overflow: hidden;
@@ -100,17 +143,42 @@
       text-align: center;
       padding: 1px 5px;
       border-radius: 999px;
-      background: #eef2f7;
+      background: var(--track);
       font-size: 9px;
       font-weight: 700;
       line-height: 1.35;
     }
+    .step.passed .orderBadge { background: var(--ok); color: var(--surface); }
+    .step.failed .orderBadge { background: var(--err); color: var(--surface); }
+    .step.running .orderBadge { background: var(--accent); color: var(--surface); }
 
     .runtimeIcon {
       margin-left: 3px;
       font-weight: 700;
       font-size: 10px;
       line-height: 1;
+    }
+
+    .busy {
+      height: 3px;
+      border-radius: 2px;
+      background: var(--track);
+      overflow: hidden;
+      position: relative;
+    }
+    .busy::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 40%;
+      background: var(--accent);
+      border-radius: 2px;
+      animation: busySlide 1.1s ease-in-out infinite;
+    }
+    @keyframes busySlide {
+      0% { left: -40%; }
+      100% { left: 100%; }
     }
 
     .connector {
@@ -127,7 +195,7 @@
       right: 5px;
       top: 50%;
       transform: translateY(-50%);
-      border-top: 2px solid #8c99a5;
+      border-top: 2px solid var(--text2);
     }
 
     .connector::after {
@@ -138,13 +206,13 @@
       width: 0;
       height: 0;
       transform: translateY(-50%);
-      border-left: 5px solid #8c99a5;
+      border-left: 5px solid var(--text2);
       border-top: 4px solid transparent;
       border-bottom: 4px solid transparent;
     }
 
     #hint {
-      color: #7a7a7a;
+      color: var(--text2);
       font-size: 12px;
       margin-top: 4px;
     }
@@ -152,14 +220,15 @@
 </head>
 <body>
   <div id="root">
-    <div id="note"></div>
-    <div id="track"></div>
+    <div id="header"><div id="note"></div><div id="runInfo"></div></div>
+    <div id="viewport"><div id="track"></div></div>
     <div id="hint">No executable steps available.</div>
   </div>
 
   <script>
     let htmlComponent = null;
-    let model = { steps: [], selectedNodeID: null, note: "" };
+    let model = { steps: [], selectedNodeID: null, note: "", runtime: {} };
+    let lastRunningID = null;
 
     function setup(component) {
       htmlComponent = component;
@@ -194,6 +263,24 @@
         }
       }
       return "";
+    }
+
+    // Colours of the hosting figure (see pipelineHtmlTheme): page, cards, text, outlines.
+    function applyTheme(theme) {
+      if (!theme) { return; }
+      const root = document.documentElement.style;
+      document.body.setAttribute("data-theme", theme.mode === "dark" ? "dark" : "light");
+      if (theme.background) { root.setProperty("--bg", theme.background); }
+      if (theme.surface) { root.setProperty("--surface", theme.surface); }
+      if (theme.text) { root.setProperty("--text", theme.text); }
+      if (theme.textSecondary) { root.setProperty("--text2", theme.textSecondary); }
+      if (theme.border) { root.setProperty("--border", theme.border); }
+    }
+
+    // While a pipeline runs the strip is read-only: it follows the run but selects nothing.
+    function isReadOnly() {
+      const r = model.runtime || {};
+      return !!r.interactionDisabled || !!r.isRunning;
     }
 
     function getRunIndex(step, fallbackIndex) {
@@ -233,15 +320,32 @@
 
       model.selectedNodeID = Object.prototype.hasOwnProperty.call(d, "selectedNodeID") ? d.selectedNodeID : null;
       model.note = d.note || "Steps run in the order listed. Input files are opened only when a step needs them.";
+      model.runtime = d.runtime || {};
+      applyTheme(model.runtime.theme);
       render();
+    }
+
+    // "Folder 2 of 5: name" while running, "Last run" afterwards.
+    function runInfoText() {
+      const run = (model.runtime || {}).run;
+      if (!run || !Number(run.numFolders)) { return ""; }
+      if (run.isActive) {
+        const idx = Number(run.currentFolderIndex);
+        const name = run.currentFolderName ? ": " + run.currentFolderName : "";
+        return (Number.isFinite(idx) && idx > 0 ? "Folder " + idx + " of " + run.numFolders : run.numFolders + " folders") + name + "  🔒 read-only";
+      }
+      return run.isFinished ? "Last run: " + run.numFolders + " folder(s)" : "";
     }
 
     function render() {
       const note = document.getElementById("note");
+      const runInfo = document.getElementById("runInfo");
       const track = document.getElementById("track");
       const hint = document.getElementById("hint");
 
+      document.body.classList.toggle("readonly", isReadOnly());
       note.textContent = model.note || "";
+      runInfo.textContent = runInfoText();
       track.innerHTML = "";
 
       if (!model.steps.length) {
@@ -251,15 +355,22 @@
 
       hint.style.display = "none";
 
+      let runningEl = null;
+      let runningID = null;
+
       model.steps.forEach(function(step, idx) {
         const card = document.createElement("div");
-        card.className = "step" + ((step.id === model.selectedNodeID) ? " selected" : "");
+        const runtimeState = String(firstNonEmpty(step.runtimeState, "")).toLowerCase();
+        let className = "step" + ((step.id === model.selectedNodeID) ? " selected" : "");
+        if (["passed", "failed", "skipped", "running", "stopping"].includes(runtimeState)) {
+          className += " " + runtimeState;
+        }
+        card.className = className;
 
         const runIndex = getRunIndex(step, idx);
         const titleText = firstNonEmpty(step.funcName, step.functionName, "Analysis step");
         const tagText = firstNonEmpty(step.stepTag, step.stepName, "");
         const runtimeIcon = firstNonEmpty(step.runtimeIcon, "");
-        const runtimeState = firstNonEmpty(step.runtimeState, "");
         const scheduleIndex = firstNonEmpty(step.scheduleIndex, "");
         const topoIndex = firstNonEmpty(step.topoIndex, "");
         const inputSummary = firstNonEmpty(step.inputSummary, "");
@@ -284,9 +395,11 @@
             <div class="stepTitle" title="${esc(titleText)}">${titleWithIcon}</div>
             <div class="orderBadge">#${esc(runIndex)}</div>
           </div>
-          <div class="stepTag" title="${esc(tagText)}">${esc(tagText)}</div>`;
+          <div class="stepTag" title="${esc(tagText)}">${esc(tagText)}</div>
+          ${runtimeState === "running" ? '<div class="busy"></div>' : ""}`;
 
         card.addEventListener("click", function() {
+          if (isReadOnly()) { return; }
           if (htmlComponent) {
             htmlComponent.sendEventToMATLAB("stepSelected", {
               nodeID: step.id,
@@ -298,12 +411,23 @@
 
         track.appendChild(card);
 
+        if (runtimeState === "running" || runtimeState === "stopping") {
+          runningEl = card;
+          runningID = step.id;
+        }
+
         if (idx < model.steps.length - 1) {
           const connector = document.createElement("div");
           connector.className = "connector";
           track.appendChild(connector);
         }
       });
+
+      // Follow the run: keep the running step in view (only when it changes).
+      if (runningEl && runningID !== lastRunningID && typeof runningEl.scrollIntoView === "function") {
+        runningEl.scrollIntoView({ inline: "center", block: "nearest" });
+      }
+      lastRunningID = runningID;
     }
 
     function esc(value) {
