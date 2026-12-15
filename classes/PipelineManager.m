@@ -2547,6 +2547,53 @@ classdef PipelineManager < handle
             reasons = obj.functionConnectionReasonsForNode(nodeID);
         end
 
+        function dims = predictedOutputLayout(obj, node)
+            %PREDICTEDOUTPUTLAYOUT The axes a step (or file source) will give, or {} when unknown.
+            %
+            %   DIMS = PREDICTEDOUTPUTLAYOUT(OBJ, NODE) is the axis list (for
+            %   example {'Y','X','T','E'}) of the data NODE outputs in the first
+            %   Save Folder: the header of a .dat file source, or, for a step, the
+            %   axes of its input followed through the metadata effects the step
+            %   declares (addMetaEffect). It is {} when it cannot be known: UMT
+            %   data, a run-time metaData value, no source, an unreadable file.
+            dims = {};
+            if isempty(obj.SaveFolderList)
+                return
+            end
+            folder = obj.SaveFolderList{1};
+            try
+                if strcmpi(node.kind, 'folder')
+                    fileName = char(string(node.name));
+                    [~, ~, ext] = fileparts(fileName);
+                    filePath = fullfile(folder, fileName);
+                    if ~strcmpi(ext, '.dat') || ~isfile(filePath)
+                        return
+                    end
+                    header = loadMetaData(filePath);
+                    dims = cellstr(string(header.dimNames(:).'));
+                    return
+                end
+                if obj.stepGivesOnlyUmt(node)
+                    return
+                end
+                inName = obj.primaryDataInputName(node);
+                if isempty(inName)
+                    return
+                end
+                [info, ~, deferred, notes] = obj.resolveInputSourceInfo(node, inName, folder);
+                if deferred || isfield(notes, 'umtPath') || ~isstruct(info)
+                    return
+                end
+                info = PipelineManager.applyMetaEffects(obj.nodeMetaEffects(node), info, ...
+                    obj.buildParamsStruct(node));
+                if isstruct(info) && isfield(info, 'dimNames') && ~isempty(info.dimNames)
+                    dims = cellstr(string(info.dimNames(:).'));
+                end
+            catch
+                dims = {};
+            end
+        end
+
         function reasons = functionConnectionReasonsForNode(obj, nodeID)
             %FUNCTIONCONNECTIONREASONSFORNODE Functions that cannot take the output of a step, with the reason.
             %
@@ -2587,6 +2634,11 @@ classdef PipelineManager < handle
                 return
             end
 
+            % The axes the step will give, when they can be predicted: a function
+            % that declares the layouts it accepts (addAcceptedLayouts) and
+            % refuses these is listed too.
+            dims = obj.predictedOutputLayout(node);
+
             for iFunc = 1:numel(obj.funcList)
                 info = obj.funcList(iFunc).info;
                 if ~isfield(info, 'inputs') || isempty(info.inputs)
@@ -2603,6 +2655,15 @@ classdef PipelineManager < handle
                     for iIn = 1:numel(inTypes)
                         accepted = accepted || ...
                             PipelineManager.typesCompatible(outTypes{iOut}, inTypes{iIn});
+                    end
+                end
+                if accepted && ~isempty(dims)
+                    layoutReason = PipelineManager.layoutRefusalReason(node, dims, outTypes, ...
+                        info, char(string(obj.funcList(iFunc).name)));
+                    if ~isempty(layoutReason)
+                        reasons(end+1) = struct('name', char(string(obj.funcList(iFunc).name)), ...
+                            'reason', layoutReason); %#ok<AGROW>
+                        continue
                     end
                 end
                 if accepted
@@ -18002,6 +18063,51 @@ classdef PipelineManager < handle
                     ~isempty(info.sourceInfo)
                 decls = info.sourceInfo;
             end
+        end
+
+        function reason = layoutRefusalReason(node, dims, outTypes, funcInfo, funcName)
+            %LAYOUTREFUSALREASON Why a function cannot take data with these axes, or '' when it can.
+            %
+            %   REASON = PipelineManager.layoutRefusalReason(NODE, DIMS, OUTTYPES,
+            %   FUNCINFO, FUNCNAME) checks the data inputs of the function
+            %   (FUNCINFO is its pipelineInfo) that accept the data type of the
+            %   step. The function is refused only when every such input
+            %   declares the layouts it accepts (addAcceptedLayouts) and none
+            %   lists DIMS; an input without a declaration is not checked, so
+            %   the function is accepted. REASON is plain text naming the axes.
+            reason = '';
+            layouts = PipelineManager.acceptedLayouts(funcInfo);
+            if isempty(layouts) || ~isfield(funcInfo, 'inputs')
+                return
+            end
+            key = strjoin(dims, '');
+            refused = {};
+            for k = 1:numel(funcInfo.inputs)
+                input = funcInfo.inputs(k);
+                if ~(isfield(input, 'isData') && ~isempty(input.isData) && logical(input.isData))
+                    continue
+                end
+                typeFits = false;
+                for iOut = 1:numel(outTypes)
+                    typeFits = typeFits || PipelineManager.typesCompatible(outTypes{iOut}, cellstr(string(input.type)));
+                end
+                if ~typeFits
+                    continue
+                end
+                decl = layouts(strcmp({layouts.input}, char(string(input.name))));
+                if isempty(decl) || any(strcmp(decl.layouts, key))
+                    return
+                end
+                if isempty(refused)
+                    refused = decl.layouts;
+                end
+            end
+            if isempty(refused)
+                return
+            end
+            accepted = cellfun(@(x) strjoin(num2cell(x), '-'), refused, 'UniformOutput', false);
+            reason = sprintf('Cannot follow step "%s": it will give axes %s, but %s accepts only %s.', ...
+                char(string(node.name)), strjoin(dims, '-'), funcName, strjoin(accepted, ' or '));
         end
 
         function types = datFileTypes(filePath)

@@ -134,6 +134,60 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             testCase.verifySubstring(reason, 'genVSM accepts only UMT data');
         end
 
+        function aFileSourceGreysTheFunctionsThatRefuseItsAxes(testCase)
+            % A Y-X-T-E file is a time series (the type fits everything with a
+            % T axis), but functions that declare Y-X-T only refuse its axes.
+            saveData(fullfile(testCase.SaveFolder, 'trials.dat'), single(reshape(1:24, [2 3 2 2])), ...
+                'DimNames', {'Y', 'X', 'T', 'E'}, 'FrameRateHz', 10);
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            [~, srcId] = pm.ensureFileSourceStep('trials.dat');
+            reasons = pm.functionConnectionReasons(srcId);
+            names = {reasons.name};
+            testCase.verifyTrue(all(ismember({'genRetinotopyMaps', 'split_data_by_event', ...
+                'SpeckleMapping', 'HemoCompute'}, names)));
+            testCase.verifyFalse(any(ismember({'normalizeBSLN', 'apply_aggregate_function', ...
+                'genAmplitudeMaps', 'spatialGaussFilt'}, names)), ...
+                'accepted layouts, or no declaration: not greyed');
+            reason = reasons(strcmp(names, 'genRetinotopyMaps')).reason;
+            testCase.verifySubstring(reason, 'Cannot follow step "trials.dat"');
+            testCase.verifySubstring(reason, 'it will give axes Y-X-T-E, but genRetinotopyMaps accepts only Y-X-T.');
+        end
+
+        function aStepGreysFunctionsByTheAxesItWillGive(testCase)
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+
+            % split_data_by_event: Y-X-T becomes Y-X-T-E.
+            split = pm.addStep('split_data_by_event', 'input', 'green.dat');
+            splitId = pm.nodes(strcmpi({pm.nodes.name}, split)).id;
+            names = {pm.functionConnectionReasons(splitId).name};
+            testCase.verifyTrue(ismember('genRetinotopyMaps', names));
+            testCase.verifyFalse(any(ismember({'genAmplitudeMaps', 'normalizeBSLN'}, names)));
+
+            % Aggregating over T leaves Y-X: the functions that need a T axis are greyed.
+            agg = pm.addStep('apply_aggregate_function', 'input', 'green.dat');
+            pm.setParameterValue(agg, 'dimensionName', 'T');
+            aggId = pm.nodes(strcmpi({pm.nodes.name}, agg)).id;
+            reasons = pm.functionConnectionReasons(aggId);
+            names = {reasons.name};
+            testCase.verifyTrue(all(ismember({'normalizeLPF', 'GSR', 'HemoCompute'}, names)));
+            testCase.verifyFalse(any(ismember({'spatialGaussFilt', 'ConvertToTiff'}, names)));
+            testCase.verifySubstring(reasons(strcmp(names, 'normalizeLPF')).reason, ...
+                'it will give axes Y-X, but normalizeLPF accepts only Y-X-T or Y-X-T-E.');
+        end
+
+        function unknownAxesGreyNothingOnTheirOwn(testCase)
+            % A UMT step has no .dat layout: only the type rule applies, and a
+            % function that accepts UMT is not refused for its layouts.
+            pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            roi = pm.addStep('getDataFromROI', 'input', 'green.dat');
+            roiId = pm.nodes(strcmpi({pm.nodes.name}, roi)).id;
+            reasons = pm.functionConnectionReasons(roiId);
+            names = {reasons.name};
+            testCase.verifyFalse(any(ismember({'apply_aggregate_function', 'calculateResponseFeatures'}, names)));
+            testCase.verifyFalse(any(contains({reasons.reason}, 'it will give axes')), ...
+                'only the type rule applies to UMT data');
+        end
+
         function aFileSourceTakesTheTypeOfItsFormat(testCase)
             pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
             [~, srcId] = pm.ensureFileSourceStep('green.dat');
@@ -244,22 +298,36 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestFunctionConnectio
             testCase.verifyFalse(ismember('calculateResponseFeatures', names), 'the ROI end can take it');
         end
 
-        function everyListedFunctionIsRefusedByWiring(testCase)
-            % The cue and the wiring rule agree: each listed function is
-            % refused by addStep, each unlisted one with a data input is not.
+        function everyTypeReasonIsRefusedByWiringAndLayoutReasonsAreOnlyAdvice(testCase)
+            % The cue and the wiring rule agree on types: each function listed
+            % for its type is refused by addStep. A function listed for the axes
+            % the step will give is still wired (the layout is reported by the
+            % preflight, which the cue anticipates).
             pm = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
             tag = pm.addStep('GSR', 'input', 'green.dat');
             id = pm.nodes(strcmpi({pm.nodes.name}, tag)).id;
-            listed = {pm.functionConnectionReasons(id).name};
-            testCase.assertNotEmpty(listed, 'GSR output cannot feed UMT-only functions');
-            for name = listed(1:min(end, 6))
+            reasons = pm.functionConnectionReasons(id);
+            testCase.assertNotEmpty(reasons, 'GSR output cannot feed UMT-only functions');
+            isType = contains({reasons.reason}, 'it produces');
+            testCase.assertTrue(any(isType) && any(~isType), 'both kinds of reason are expected');
+
+            typeNames = {reasons(isType).name};
+            for name = typeNames(1:min(end, 6))
                 try
                     pm.addStep(name{1}, 'input', [tag ':outData']);
-                    testCase.verifyFail([name{1} ' was listed but wiring accepted it.']);
+                    testCase.verifyFail([name{1} ' was listed for its type but wiring accepted it.']);
                 catch exception
                     testCase.verifySubstring(exception.message, 'Incompatible types', name{1});
                 end
             end
+
+            layoutNames = {reasons(~isType).name};
+            testCase.verifyTrue(ismember('genAmplitudeMaps', layoutNames), ...
+                'Y-X-T-E only: refused for the axes of GSR output');
+            pm2 = PipelineManager({testCase.SaveFolder}, {'Missing'}, testCase.ProjectRoot);
+            tag2 = pm2.addStep('GSR', 'input', 'green.dat');
+            testCase.verifyNotEmpty(pm2.addStep('genAmplitudeMaps', 'input', [tag2 ':outData']), ...
+                'wiring does not check the axes');
         end
     end
 end
