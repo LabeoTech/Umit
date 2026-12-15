@@ -1524,6 +1524,12 @@ classdef PipelineManager < handle
             obj.cachedLeafFiles = struct('saveFolder', {}, 'nodeID', {}, 'fileName', {});
             obj.currentExecutionWasCancelled = false;
 
+            % The checks before the run read the record of an upstream output when
+            % there is one. Records left by an earlier run describe another
+            % pipeline's steps (a replaced graph starts its node IDs again), so
+            % start from none; every folder run begins with its own registry too.
+            obj.resetRunRegistries();
+
             executionStartedOn = datetime('now');
             nFolders = numel(obj.SaveFolderList);
 
@@ -3112,6 +3118,9 @@ classdef PipelineManager < handle
             %   REPORT has the fields
             %     file          name of the file the history belongs to
             %     steps         step tags of the new pipeline, in order
+            %     skipped       functions of the history that were left out: steps
+            %                   the last one does not depend on, such as the import
+            %                   that produced the file the first step read
             %     notRestored   parameters whose recorded value was refused (the
             %                   function has changed since); they keep their default
             %
@@ -3172,6 +3181,51 @@ classdef PipelineManager < handle
                     fileName, char(strjoin(missing, ', ')));
             end
 
+            % Keep the steps the last one depends on. The history also holds steps
+            % that lead to the file the first step read (the import that produced
+            % it, for example) or to other results of the folder; they are not part
+            % of this pipeline, and in DataViewer the shown file is its input. The
+            % tags the history uses are numbered as the original pipeline did.
+            nRecorded = numel(recordedSteps);
+            originalTags = strings(nRecorded, 1);
+            tagCounts = containers.Map('KeyType', 'char', 'ValueType', 'double');
+            for iRec = 1:nRecorded
+                canonicalName = char(known(strcmpi(known, string(recordedSteps(iRec).name))));
+                if tagCounts.isKey(canonicalName)
+                    tagCounts(canonicalName) = tagCounts(canonicalName) + 1;
+                else
+                    tagCounts(canonicalName) = 1;
+                end
+                originalTags(iRec) = sprintf('%s_%d', canonicalName, tagCounts(canonicalName));
+            end
+
+            needed = false(nRecorded, 1);
+            needed(nRecorded) = true;
+            for iRec = nRecorded:-1:1
+                if ~needed(iRec)
+                    continue
+                end
+                tokens = obj.historyDataTokens(recordedSteps(iRec), known);
+                for iTok = 1:numel(tokens)
+                    if isempty(tokens{iTok})
+                        if iRec > 1
+                            needed(iRec - 1) = true;
+                        end
+                        continue
+                    end
+                    sep = find(tokens{iTok} == ':', 1);
+                    if ~isempty(sep)
+                        iSource = find(strcmpi(originalTags(1:iRec - 1), tokens{iTok}(1:sep - 1)), 1, 'last');
+                        if ~isempty(iSource)
+                            needed(iSource) = true;
+                        end
+                    end
+                end
+            end
+            skippedSteps = cellstr(string({recordedSteps(~needed).name}));
+            recordedSteps = recordedSteps(needed);
+            originalTags = originalTags(needed);
+
             evalc('obj.clearPipeline();');
 
             stepTags = strings(numel(recordedSteps), 1);
@@ -3180,21 +3234,13 @@ classdef PipelineManager < handle
             for iStep = 1:numel(recordedSteps)
                 recordedStep = recordedSteps(iStep);
                 funcName = char(known(strcmpi(known, string(recordedStep.name))));
-                info = obj.getPipelineInfo(funcName);
 
                 % The recorded token of each data input says what it read:
                 % "<StepTag>:<output or file>" for an earlier step, or a file.
-                dataInputs = info.inputs([info.inputs.isData]);
-                refs = cell(1, numel(dataInputs));
-                for iIn = 1:numel(dataInputs)
-                    token = '';
-                    if isfield(recordedStep, 'inputs') && ~isempty(recordedStep.inputs)
-                        hit = strcmpi({recordedStep.inputs.name}, char(string(dataInputs(iIn).name)));
-                        if any(hit) && ~isempty(recordedStep.inputs(find(hit, 1)).source)
-                            token = char(string(recordedStep.inputs(find(hit, 1)).source));
-                        end
-                    end
-                    refs{iIn} = obj.historyInputReference(token, stepTags(1:iStep - 1), iStep, folder);
+                tokens = obj.historyDataTokens(recordedStep, known);
+                refs = cell(1, numel(tokens));
+                for iIn = 1:numel(tokens)
+                    refs{iIn} = obj.historyInputReference(tokens{iIn}, originalTags, stepTags, iStep, folder);
                 end
 
                 if isempty(refs)
@@ -3232,7 +3278,8 @@ classdef PipelineManager < handle
                     char(strjoin(string({notRestored.step}) + "." + string({notRestored.parameter}), ', ')));
             end
 
-            report = struct('file', fileName, 'steps', {cellstr(stepTags)}, 'notRestored', notRestored);
+            report = struct('file', fileName, 'steps', {cellstr(stepTags)}, ...
+                'skipped', {skippedSteps}, 'notRestored', notRestored);
         end
 
         function loadPipe(obj,varargin)
@@ -3315,6 +3362,7 @@ classdef PipelineManager < handle
 
             obj.nodes       = pipeStruct.nodes;
             obj.connections = pipeStruct.connections;
+            obj.resetRunRegistries();
 
             if isfield(pipeStruct,'activeLeafNodeID') && isprop(obj,'activeLeafNodeID')
                 obj.activeLeafNodeID = pipeStruct.activeLeafNodeID;
@@ -3594,6 +3642,7 @@ classdef PipelineManager < handle
 
             obj.lastExecutionPlan = struct();
             obj.lastExecutionResult = struct();
+            obj.resetRunRegistries();
 
             % -------------------------------------------------------------
             % Optional: reset additional control variables if present
@@ -7246,13 +7295,48 @@ classdef PipelineManager < handle
             end
         end
 
-        function ref = historyInputReference(~, token, earlierTags, iStep, folder)
+        function resetRunRegistries(obj)
+            %RESETRUNREGISTRIES Forget the records of any earlier run.
+            %
+            %   The registries (produced outputs, consumer counts) belong to one
+            %   run of one folder. They are rebuilt at the start of each folder run;
+            %   this also empties them when a run starts and when the graph is
+            %   replaced, so that nothing a former pipeline produced is read as
+            %   if it belonged to the current one.
+
+            obj.dataStore     = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.consumerCount = containers.Map('KeyType', 'char', 'ValueType', 'double');
+        end
+
+        function tokens = historyDataTokens(obj, recordedStep, known)
+            %HISTORYDATATOKENS Recorded source token of each data input of a history step.
+            %
+            %   One entry per DATA input of the function, in its declared order;
+            %   '' where the history recorded none.
+
+            funcName = char(known(strcmpi(known, string(recordedStep.name))));
+            info = obj.getPipelineInfo(funcName);
+            dataInputs = info.inputs([info.inputs.isData]);
+            tokens = repmat({''}, 1, numel(dataInputs));
+            if ~isfield(recordedStep, 'inputs') || isempty(recordedStep.inputs)
+                return
+            end
+            for iIn = 1:numel(dataInputs)
+                hit = find(strcmpi({recordedStep.inputs.name}, char(string(dataInputs(iIn).name))), 1);
+                if ~isempty(hit) && ~isempty(recordedStep.inputs(hit).source)
+                    tokens{iIn} = char(string(recordedStep.inputs(hit).source));
+                end
+            end
+        end
+
+        function ref = historyInputReference(~, token, originalTags, stepTags, iStep, folder)
             %HISTORYINPUTREFERENCE What a recorded input token refers to in a rebuilt pipeline.
             %
-            %   A token "<StepTag>:<output or file>" naming a step rebuilt earlier is
-            %   kept as it is. Any other token names a file (the part after the
-            %   colon): the step read that file. An unrecorded input follows the
-            %   previous step.
+            %   A token "<StepTag>:<output or file>" naming a step of the history
+            %   that was rebuilt earlier points to that step under its new tag
+            %   (ORIGINALTAGS are the tags of the history, STEPTAGS those of the new
+            %   steps). Any other token names a file (the part after the colon): the
+            %   step read that file. An unrecorded input follows the previous step.
 
             ref = '';
             token = strtrim(char(string(token)));
@@ -7266,16 +7350,17 @@ classdef PipelineManager < handle
 
                 nodePart = token(1:sep - 1);
                 rest = token(sep + 1:end);
-                if any(strcmpi(cellstr(earlierTags), nodePart))
-                    ref = token;
-                else
+                iSource = find(strcmpi(originalTags(1:iStep - 1), nodePart), 1, 'last');
+                if isempty(iSource)
                     ref = rest;
+                else
+                    ref = [char(stepTags(iSource)) ':' rest];
                 end
                 return
             end
 
             if iStep > 1
-                ref = char(earlierTags(end));
+                ref = char(stepTags(iStep - 1));
                 return
             end
 

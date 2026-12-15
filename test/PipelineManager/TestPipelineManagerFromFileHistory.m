@@ -58,6 +58,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerFr
             testCase.verifyEqual(report.file, [resultName resultExt]);
             testCase.verifyEqual(report.steps(:).', {'normalizeLPF_1', 'apply_aggregate_function_1'});
             testCase.verifyEmpty(report.notRestored);
+            testCase.verifyEmpty(report.skipped);
 
             names = {pm.nodes.name};
             lpf = pm.nodes(strcmp(names, 'normalizeLPF_1'));
@@ -103,6 +104,51 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerFr
                 'PipelineManager:loadPipelineFromFileHistory:NoHistory');
         end
 
+        function stepsTheLastOneDoesNotDependOnAreLeftOut(testCase)
+            % The history of a result also lists the import that produced the file
+            % its first step read. That step has no data input and nothing reads it.
+            recorded = load(fullfile(testCase.SaveFolder, 'dataHistory.mat'));
+            dataHistory = recorded.dataHistory;
+            for k = 1:numel(dataHistory)
+                importStep = dataHistory(k).info(1);
+                importStep.name = 'ImagesClassification';
+                dataHistory(k).info = [importStep; dataHistory(k).info];
+            end
+            folder = testCase.copyHistory(dataHistory, 'withImport');
+
+            pm = PipelineManager(testCase.SaveFolder, '', testCase.ProjectRoot);
+            report = pm.loadPipelineFromFileHistory(fullfile(folder, resultNameOf(testCase)));
+
+            testCase.verifyEqual(report.skipped, {'ImagesClassification'});
+            testCase.verifyEqual(report.steps(:).', {'normalizeLPF_1', 'apply_aggregate_function_1'});
+            testCase.verifyFalse(any(strcmp({pm.nodes.name}, 'ImagesClassification_1')));
+        end
+
+        function tagsOfAnEarlierStepOfTheSameFunctionAreFollowed(testCase)
+            % An earlier, unrelated normalizeLPF makes the one that counts
+            % normalizeLPF_2 in the history; the rebuilt pipeline calls it _1.
+            recorded = load(fullfile(testCase.SaveFolder, 'dataHistory.mat'));
+            dataHistory = recorded.dataHistory;
+            for k = 1:numel(dataHistory)
+                info = dataHistory(k).info;
+                stale = info(strcmp({info.name}, 'normalizeLPF'));
+                aggregate = strcmp({info.name}, 'apply_aggregate_function');
+                inputNames = {info(aggregate).inputs.name};
+                info(aggregate).inputs(strcmp(inputNames, 'data')).source = 'normalizeLPF_2:outData';
+                dataHistory(k).info = [info(1); stale; info(2:end)];
+            end
+            folder = testCase.copyHistory(dataHistory, 'withTwoFilters');
+
+            pm = PipelineManager(testCase.SaveFolder, '', testCase.ProjectRoot);
+            report = pm.loadPipelineFromFileHistory(fullfile(folder, resultNameOf(testCase)));
+
+            testCase.verifyEqual(report.skipped, {'normalizeLPF'});
+            testCase.verifyEqual(report.steps(:).', {'normalizeLPF_1', 'apply_aggregate_function_1'});
+            aggregateNode = pm.nodes(strcmp({pm.nodes.name}, 'apply_aggregate_function_1'));
+            source = pm.connections([pm.connections.targetNodeID] == aggregateNode.id);
+            testCase.verifyEqual(char(string(pm.nodes([pm.nodes.id] == source.sourceNodeID).name)), 'normalizeLPF_1');
+        end
+
         function aMissingFunctionChangesNothing(testCase)
             folder = fullfile(fileparts(testCase.SaveFolder), 'broken');
             mkdir(folder);
@@ -119,6 +165,15 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerFr
             testCase.verifyError(@() pm.loadPipelineFromFileHistory(fullfile(folder, resultNameOf(testCase))), ...
                 'PipelineManager:loadPipelineFromFileHistory:MissingFunctions');
             testCase.verifyTrue(any(strcmp({pm.nodes.name}, tag)), 'the pipeline is left as it was');
+        end
+    end
+
+    methods
+        function folder = copyHistory(testCase, dataHistory, name)
+            % A folder holding only the given history (the result file is not needed).
+            folder = fullfile(fileparts(testCase.SaveFolder), name);
+            mkdir(folder);
+            save(fullfile(folder, 'dataHistory.mat'), 'dataHistory');
         end
     end
 end
