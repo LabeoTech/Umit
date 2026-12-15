@@ -172,9 +172,13 @@ end
 outData = iPackageOutputUMT(mapStruct);
 
     function info = localPipelineInfo()
+        % ramFactor 2.0: peak RAM in RAM mode was 1.32-1.54x the input at 1, 2, 3
+        % and 5 GiB (highest at the smallest size, where fixed overhead counts
+        % most), rounded up to the next 0.5 (RAM benchmark 2026-12-15).
         info = PipelineManager.createPipelineInfo( ...
             'genRetinotopyMaps', ...
-            'Generate retinotopy azimuth and elevation maps from image time series.');
+            'Generate retinotopy azimuth and elevation maps from image time series.', ...
+            'ramFactor', 2.0);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/genRetinotopyMaps.html');
 
         info = PipelineManager.addInput(info, ...
@@ -403,7 +407,7 @@ for ind = 1:numel(evntInfo.eventNameList)
         bytesPerX = double(nY) * 4 * ...
             (double(total_len) + double(bsln_len) + ...
              2 * double(trial_len) + 4);
-        nChunks = calculateMaxChunkSize(bytesPerX * double(nX), 1, .1);
+        nChunks = calculateMaxChunkSize(bytesPerX * double(nX), 1);
         chunkX = max(1, ceil(nX / nChunks));
         nChunks = ceil(nX / chunkX);
 
@@ -464,7 +468,7 @@ for ind = 1:numel(evntInfo.eventNameList)
         [frUnique, ~, frMap] = unique(frOn);
         frMap = frMap(:).';
         bReorder = ~isequal(frMap, 1:numel(frOn));
-        nChunks = calculateMaxChunkSize(nY * nX * numel(frUnique) * 4, 4, .1);
+        nChunks = calculateMaxChunkSize(nY * nX * numel(frUnique) * 4, 4);
         chunkX  = ceil(nX / nChunks);
         nChunks = ceil(nX / chunkX);
 

@@ -199,16 +199,14 @@ totalBytes = double(Ny) * double(Nx) * double(Nt) * getByteSize('single');
 % Speckle contrast map
 % -------------------------------------------------------------------------
 % Peak-memory model of the contrast pass, relative to the data in single
-% precision (hard-coded estimates), and the RAM fraction left to the system.
+% precision (hard-coded estimates).
 switch sType
     case 'spatial'
         pass2Factor = 20;
-        pass2Overhead = .1;
     case 'temporal'
         pass2Factor = 24;
-        pass2Overhead = .15;
 end
-nChunksPass2 = calculateMaxChunkSize(totalBytes, pass2Factor, pass2Overhead);
+nChunksPass2 = calculateMaxChunkSize(totalBytes, pass2Factor);
 
 if ~isFileInput && nChunksPass2 == 1
     % The whole array fits in RAM: one contrast call on the whole array.
@@ -454,7 +452,7 @@ countData = zeros(Ny, Nx);
 
 disp('Pass 1/2 - Calculating temporal mean...')
 
-nChunks = calculateMaxChunkSize(totalBytes, 1, .1);
+nChunks = calculateMaxChunkSize(totalBytes, 1);
 chunkT  = ceil(Nt / nChunks);
 nChunks = ceil(Nt / chunkT);
 

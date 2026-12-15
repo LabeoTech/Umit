@@ -668,7 +668,7 @@ if strcmp(refStatistic, 'first')
 end
 
 % A slab and the reduction temporaries.
-nChunks = calculateMaxChunkSize(double(nY) * nX * nT * 4, 3, 0.2);
+nChunks = calculateMaxChunkSize(double(nY) * nX * nT * 4, 3);
 chunkX = max(1, ceil(nX / nChunks));
 for xStart = 1:chunkX:nX
     xIdx = xStart:min(xStart + chunkX - 1, nX);

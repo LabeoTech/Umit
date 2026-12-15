@@ -334,9 +334,9 @@ if needPass
 
     % Slab width from the shared chunk planner. The factor covers the slab,
     % the extracted pixel traces, and the temporary copies made by iCorrRows.
-    % PROVISIONAL: 6 is the factor this function used with its former fixed
-    % 128 MB slab budget; it has not been measured with the RAM benchmark yet.
-    slabPeakFactor = 6;
+    % Measured 4.0x the input file with all pixels (SPC maps) streamed in one
+    % slab, at 1, 2, 4 and 8 GiB (RAM benchmark 2026-12-15).
+    slabPeakFactor = 4.0;
     columnBytes = double(Ny) * Nt * 4;
     nSlabs = calculateMaxChunkSize(columnBytes * numel(xList), slabPeakFactor);
     xPerSlab = max(1, ceil(numel(xList) / nSlabs));

@@ -384,7 +384,7 @@ cIn = onCleanup(@() spatialSlabIO('close', slabIn));
 % copy are alive together. Blocks of frames (not of columns) keep the file
 % read in one pass, one contiguous read per frame, whatever the memory budget.
 blockBytes = double(Ny) * numel(xNeeded) * nFrames * 4;
-nBlocks = calculateMaxChunkSize(blockBytes, 2, 0.1);
+nBlocks = calculateMaxChunkSize(blockBytes, 2);
 framesPerBlock = max(1, ceil(nFrames / nBlocks));
 
 for t0 = 1:framesPerBlock:nFrames

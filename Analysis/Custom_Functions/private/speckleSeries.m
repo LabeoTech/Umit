@@ -136,7 +136,7 @@ switch sType
     case 'spatial'
         % Pass 1: temporal mean.
         fprintf('Pass 1/%d - Calculating temporal mean...\n', 2 + bNormalize)
-        nChunks = calculateMaxChunkSize(totalBytes, 4, .1);
+        nChunks = calculateMaxChunkSize(totalBytes, 4);
         chunkT = ceil(Nt / nChunks);
         nChunks = ceil(Nt / chunkT);
 
@@ -157,7 +157,7 @@ switch sType
         % of the written series needed by the recording-mean baseline is
         % accumulated from the written values.
         fprintf('\nPass 2/%d - Calculating %s...\n', 2 + bNormalize, txt.pass2)
-        nChunks = calculateMaxChunkSize(totalBytes, 20, .1);
+        nChunks = calculateMaxChunkSize(totalBytes, 20);
         chunkT = ceil(Nt / nChunks);
         nChunks = ceil(Nt / chunkT);
 
@@ -200,7 +200,7 @@ switch sType
             % so the scratch file is processed in X slabs.
             fprintf('\nPass 3/3 - Normalizing %s by its %.4g Hz baseline...\n', ...
                 txt.noun, baselineCutoffHz)
-            nChunksX = calculateMaxChunkSize(totalBytes, 16, .1);
+            nChunksX = calculateMaxChunkSize(totalBytes, 16);
             chunkX = ceil(Nx / nChunksX);
             nChunksX = ceil(Nx / chunkX);
 
@@ -218,7 +218,7 @@ switch sType
     case 'temporal'
         % Single pass over X slabs: each slab holds the full time course.
         fprintf('Calculating %s...\n', txt.pass2)
-        nChunks = calculateMaxChunkSize(totalBytes, 24, .15);
+        nChunks = calculateMaxChunkSize(totalBytes, 24);
         chunkX = ceil(Nx / nChunks);
         nChunks = ceil(Nx / chunkX);
 

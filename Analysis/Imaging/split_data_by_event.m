@@ -252,7 +252,7 @@ cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 % One trial's frames are read and written in X slabs; a slab and its single
 % copy are resident at once.
 nChunks = calculateMaxChunkSize(double(Ny) * double(Nx) * nFramesPerTrial * ...
-    double(getByteSize('single')), 2, 0.2);
+    double(getByteSize('single')), 2);
 chunkX = max(1, ceil(Nx / nChunks));
 nChunks = ceil(Nx / chunkX);
 

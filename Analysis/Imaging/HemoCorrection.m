@@ -184,9 +184,13 @@ end
 fprintf('Finished hemodynamic correction.\n');
 
     function info = localPipelineInfo()
+        % ramFactor 4.0: peak RAM in RAM mode was 4.00-4.02x the input (yellow)
+        % file at 1, 2, 3 and 5 GiB, with the red reference of the same size
+        % (RAM benchmark 2026-12-15).
         info = PipelineManager.createPipelineInfo( ...
             'HemoCorrection', ...
-            'Apply hemodynamic correction to a fluorescence channel.');
+            'Apply hemodynamic correction to a fluorescence channel.', ...
+            'ramFactor', 4.0);
 info = PipelineManager.setDocPage(info, 'documentation/userDocs/fcns/HemoCorrection.html');
 
         info = PipelineManager.addInput(info, ...
@@ -421,7 +425,7 @@ fData = (fData - m_fData) ./ m_fData;
 % channels can have a different timeline from the fluorescence channel.
 dataBytes = max(numel(fData) * getByteSize(class(fData)), ...
     prod(fMetaData.datSize) * maxNt * getByteSize('single'));
-nChunks = calculateMaxChunkSize(dataBytes, 2 + numChannels, 0.15);
+nChunks = calculateMaxChunkSize(dataBytes, 2 + numChannels);
 chunkSizePixels = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkSizePixels);
 
@@ -551,7 +555,7 @@ Nx = fMetaData.datSize(2);
 Nt = fMetaData.datLength;
 
 dataBytes = prod([fMetaData.datSize, maxNt, getByteSize(fMetaData.Datatype)]);
-nChunks = calculateMaxChunkSize(dataBytes, 2 + numel(colorList), .1);
+nChunks = calculateMaxChunkSize(dataBytes, 2 + numel(colorList));
 chunkSizePixels = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkSizePixels);
 
@@ -774,7 +778,7 @@ cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 
 % Chunk along X to control RAM.
 dataBytes = prod([fluoMeta.datSize, max(fluoMeta.datLength, refMeta.datLength), getByteSize(fluoMeta.Datatype)]);
-nChunks = calculateMaxChunkSize(dataBytes, 3, .1);
+nChunks = calculateMaxChunkSize(dataBytes, 3);
 chunkX = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkX);
 
@@ -1142,7 +1146,7 @@ if ~isRatiometric
 end
 
 bytesPerX = Ny * 4 * (3 * max(refNt) + (4 + nRef) * Nt * Ne);
-nChunks = calculateMaxChunkSize(bytesPerX * Nx, 1, .1);
+nChunks = calculateMaxChunkSize(bytesPerX * Nx, 1);
 chunkX = ceil(Nx / nChunks);
 nChunks = ceil(Nx / chunkX);
 

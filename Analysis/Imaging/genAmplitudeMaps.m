@@ -288,7 +288,11 @@ cOut = onCleanup(@() spatialSlabIO('close', slabOut));
 % Scratch per X column: the frames read and their per-instance copy.
 scratchBytes = double(Ny) * double(Nx) * double(nUsed) * double(Ne) * 2 * ...
     double(getByteSize('single'));
-nChunks = calculateMaxChunkSize(scratchBytes, 1, 0.2);
+% scratchBytes already counts two copies of the frames (about twice the input
+% file with TimeWindow_sec = 'all'); the measured one-chunk peak was 3.38x the
+% input file at 2, 4 and 8 GiB (RAM benchmark 2026-12-15), i.e. 1.7x scratchBytes.
+chunkPeakFactor = 2.0;
+nChunks = calculateMaxChunkSize(scratchBytes, chunkPeakFactor);
 chunkX = max(1, ceil(Nx / nChunks));
 nChunks = ceil(Nx / chunkX);
 

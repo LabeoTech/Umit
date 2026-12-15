@@ -667,7 +667,12 @@ end
 % Chunking strategy for continuous YXT data. Use the largest native length
 % so memory is not underestimated when repeated illuminations are present.
 maxNativeLength = max(nativeLength(idxSelected));
-nChunks = calculateMaxChunkSize(Ny * Nx * maxNativeLength * 4, 12, .1);
+% Peak memory of a chunk of the red/green/yellow channels: measured 15.3x the
+% size of one channel file in file mode with the whole file in one chunk (1 to 3
+% GiB, RAM benchmark 2026-12-15); the earlier factor 12 under-planned it and
+% paged at 6 GiB.
+chunkPeakFactor = 15.5;
+nChunks = calculateMaxChunkSize(Ny * Nx * maxNativeLength * 4, chunkPeakFactor);
 chunkX  = ceil(NbPix(2) / nChunks);
 nChunks = ceil(NbPix(2) / chunkX);
 
