@@ -44,8 +44,14 @@
     #modeBanner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1250; display: none; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 6px 20px var(--shadow-strong); padding: 8px 12px; font-size: 12px; color: var(--text); }
     #modeBanner button { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
     #modeBanner button:hover { background: var(--hover); }
-    #runBanner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1240; display: none; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; padding: 5px 14px; font-size: 12px; color: var(--text); white-space: nowrap; pointer-events: none; }
+    #runBanner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1240; display: none; align-items: center; gap: 14px; background: var(--surface); border: 1.5px solid var(--accent); border-radius: 999px; padding: 9px 10px 9px 20px; font-size: 13px; color: var(--text); white-space: nowrap; cursor: default; box-shadow: 0 4px 14px var(--shadow); }
     #runBanner.stopping { border-color: var(--warn); }
+    #runBanner .elapsed { color: var(--text2); font-variant-numeric: tabular-nums; }
+    #runBanner button { border: 1px solid var(--err); background: var(--err); color: var(--surface); border-radius: 999px; padding: 6px 22px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    body[data-theme="dark"] #runBanner button { border-color: #d9534f; background: #d9534f; color: #ffffff; }
+    #runBanner button:hover { filter: brightness(0.92); }
+    #runBanner button:disabled, body[data-theme="dark"] #runBanner button:disabled { border-color: var(--border); background: var(--bg); color: var(--text2); cursor: default; filter: none; font-weight: 400; }
+    .elapsed { font-variant-numeric: tabular-nums; }
     #choicePopup { position: fixed; z-index: 1300; min-width: 240px; max-width: 360px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow-strong); display: none; overflow: hidden; }
     .choiceHeader { padding: 8px 10px; font-size: 11px; font-weight: 700; color: var(--text2); border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: 0.04em; }
     .choiceItem { padding: 10px 12px; font-size: 12px; cursor: pointer; }
@@ -183,6 +189,12 @@
     let hoverTimer = null;
     let hoverNodeID = null;
     let lastPointer = null;
+    // Stop was clicked here: the page shows "Stopping" at once. MATLAB acts on the request
+    // only when it is next free, which can be after the current function has finished.
+    let stopRequested = false;
+    // Start of the step that is running now. This page keeps its own clock, so the time
+    // keeps counting while MATLAB is busy inside a long function.
+    let stepClock = null;
     const hoverDelayMs = 450;
 
     // Viewport (pan/zoom) state. While userAdjusted is false the graph is re-fitted
@@ -200,6 +212,7 @@
       document.addEventListener("click", function() { if (interactionIsLocked()) { return; } hideMenu(); hideChoicePopup(); });
       document.addEventListener("scroll", function() { hideHover(); hideChoicePopup(); }, true);
       setupViewInteraction();
+      window.setInterval(tickClocks, 1000);
       applyData();
       htmlComponent.sendEventToMATLAB("htmlReady", { component: "graph" });
     }
@@ -229,6 +242,7 @@
       model.reconnectGhost = d.reconnectGhost || null;
       model.runtime = d.runtime || {};
       applyTheme(model.runtime.theme);
+      updateStepClock();
 
       // A different node set/layout (step added, removed, moved) re-fits the view;
       // selection and runtime updates keep whatever pan/zoom the user chose.
@@ -434,14 +448,57 @@
       const banner = document.getElementById("runBanner");
       const runtime = getRuntime();
       if (!interactionIsLocked()) {
+        stopRequested = false;
         banner.style.display = "none";
         return;
       }
-      banner.className = runtime.isStopping ? "stopping" : "";
-      banner.textContent = runtime.isStopping
-        ? "Stopping: waiting for the current function to finish"
-        : "Running: the graph is read-only (zoom, pan and hover still work)";
+      const stopping = !!runtime.isStopping || stopRequested;
+      banner.className = stopping ? "stopping" : "";
+      banner.innerHTML = '<span>' + (stopping
+          ? "Stopping: it stops after the current function"
+          : "Running: the graph is read-only (zoom, pan and hover still work)") + '</span>' +
+        '<span class="elapsed" data-prefix="current function: "></span>' +
+        '<button id="stopBtn" type="button"' + (stopping ? ' disabled' : '') + '>' + (stopping ? "Stopping…" : "Stop") + '</button>';
       banner.style.display = "flex";
+      const button = document.getElementById("stopBtn");
+      if (button && !stopping) { button.addEventListener("click", requestStop); }
+      tickClocks();
+    }
+
+    function requestStop() {
+      if (stopRequested) { return; }
+      stopRequested = true;
+      renderRunBanner();
+      if (htmlComponent) { htmlComponent.sendEventToMATLAB("stopRequested", {}); }
+    }
+
+    // The step that runs now, and when this page first saw it running.
+    function updateStepClock() {
+      const run = getRun();
+      let id = run ? run.runningStepID : null;
+      if (Array.isArray(id)) { id = id.length ? id[0] : null; }
+      if (!run || !run.isActive || id === null || id === undefined || id === "") {
+        stepClock = null;
+        return;
+      }
+      const key = id + ":" + run.currentFolderIndex;
+      if (!stepClock || stepClock.key !== key) { stepClock = { key: key, start: Date.now() }; }
+    }
+
+    function formatElapsed(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const two = function(n) { return (n < 10 ? "0" : "") + n; };
+      return h > 0 ? h + ":" + two(m) + ":" + two(s) : m + ":" + two(s);
+    }
+
+    function tickClocks() {
+      const now = Date.now();
+      document.querySelectorAll(".elapsed").forEach(function(el) {
+        el.textContent = stepClock ? (el.dataset.prefix || "") + formatElapsed(now - stepClock.start) : "";
+      });
     }
 
     // How a run ended: wording and colour follow the run status, so a run with errors never
@@ -498,6 +555,7 @@
       const failed = progress ? Number(progress.failed) || 0 : 0;
       const pct = total > 0 ? Math.min(100, Math.round(100 * done / total)) : 0;
       return '<div class="prog">' + done + ' of ' + total + ' folders' + (failed ? ' · <span class="bad">' + failed + ' failed</span>' : '') +
+        (progress && progress.running ? ' · <span class="elapsed"></span>' : '') +
         '</div><div class="progBar"><i style="width:' + pct + '%"></i></div>';
     }
 
@@ -790,6 +848,8 @@
       } else {
         fitToView();
       }
+
+      tickClocks();
     }
 
     // ---- Viewport: fit, zoom, pan ------------------------------------------------
@@ -862,7 +922,7 @@
 
       root.addEventListener("mousedown", function(ev) {
         if (ev.button !== 0 || !view.contentW) { return; }
-        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner, #folderStrip")) { return; }
+        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner, #folderStrip, #runBanner")) { return; }
         panState = { x: ev.clientX, y: ev.clientY, tx: view.tx, ty: view.ty, moved: false };
       });
 
@@ -891,7 +951,7 @@
 
       root.addEventListener("dblclick", function(ev) {
         if (!view.contentW) { return; }
-        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner, #folderStrip")) { return; }
+        if (ev.target.closest(".node, #viewControls, #menu, #choicePopup, #modeBanner, #folderStrip, #runBanner")) { return; }
         restoreView();
       });
 

@@ -62,6 +62,7 @@
       color: var(--text);
     }
 
+    .elapsed { font-variant-numeric: tabular-nums; }
     .outcome { font-weight: 700; }
     .outcome.ok { color: var(--ok); }
     .outcome.warn { color: var(--warn); }
@@ -237,10 +238,42 @@
     let htmlComponent = null;
     let model = { steps: [], selectedNodeID: null, note: "", runtime: {} };
     let lastRunningID = null;
+    // Start of the step that is running now. This page keeps its own clock, so the time
+    // keeps counting while MATLAB is busy inside a long function.
+    let stepClock = null;
+
+    function updateStepClock() {
+      const run = (model.runtime || {}).run;
+      let id = run ? run.runningStepID : null;
+      if (Array.isArray(id)) { id = id.length ? id[0] : null; }
+      if (!run || !run.isActive || id === null || id === undefined || id === "") {
+        stepClock = null;
+        return;
+      }
+      const key = id + ":" + run.currentFolderIndex;
+      if (!stepClock || stepClock.key !== key) { stepClock = { key: key, start: Date.now() }; }
+    }
+
+    function formatElapsed(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const two = function(n) { return (n < 10 ? "0" : "") + n; };
+      return h > 0 ? h + ":" + two(m) + ":" + two(s) : m + ":" + two(s);
+    }
+
+    function tickClocks() {
+      const now = Date.now();
+      document.querySelectorAll(".elapsed").forEach(function(el) {
+        el.textContent = stepClock ? formatElapsed(now - stepClock.start) : "";
+      });
+    }
 
     function setup(component) {
       htmlComponent = component;
       htmlComponent.addEventListener("DataChanged", function() { applyData(); });
+      window.setInterval(tickClocks, 1000);
       applyData();
       htmlComponent.sendEventToMATLAB("htmlReady", { component: "execution" });
     }
@@ -330,6 +363,7 @@
       model.note = d.note || "Steps run in the order listed. Input files are opened only when a step needs them.";
       model.runtime = d.runtime || {};
       applyTheme(model.runtime.theme);
+      updateStepClock();
       render();
     }
 
@@ -423,7 +457,7 @@
             <div class="stepTitle" title="${esc(titleText)}">${titleWithIcon}</div>
             <div class="orderBadge">#${esc(runIndex)}</div>
           </div>
-          <div class="stepTag" title="${esc(tagText)}">${esc(tagText)}</div>
+          <div class="stepTag" title="${esc(tagText)}">${esc(tagText)}${runtimeState === "running" ? ' · <span class="elapsed"></span>' : ""}</div>
           ${runtimeState === "running" ? '<div class="busy"></div>' : ""}`;
 
         card.addEventListener("click", function() {
@@ -456,6 +490,7 @@
         runningEl.scrollIntoView({ inline: "center", block: "nearest" });
       }
       lastRunningID = runningID;
+      tickClocks();
     }
 
     function esc(value) {
