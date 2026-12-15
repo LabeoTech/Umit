@@ -5136,11 +5136,117 @@ classdef PipelineManager < handle
             plan.edgeTable = edgeTable;
             plan.outputPlan = outputPlan;
             plan.validationReport = validationReport;
+            try
+                plan.ramEstimate = obj.getRamEstimate();
+            catch
+                % The estimate is informational: it never blocks the plan.
+                plan.ramEstimate = struct('steps', table(), ...
+                    'basis', struct('saveFolder', "", 'fileName', "", 'gigabytes', 0));
+            end
+        end
+
+        function est = getRamEstimate(obj)
+            %GETRAMESTIMATE Estimated peak RAM of each analysis step.
+            %
+            %   est = getRamEstimate(obj)
+            %
+            %   The estimate is for the largest source file of all configured
+            %   SaveFolders, taken as the size of the data every step receives:
+            %
+            %       estimatedPeakGB = factor * largest source file bytes / 2^30
+            %
+            %   with factor the ramFactor the step's function declares, or
+            %   ramSafetyDataMultiplier when it declares none (the same rule the
+            %   load decision uses). It is the peak if the step received its input
+            %   as an in-RAM array; a step that runs from files plans its chunks
+            %   below it. Steps that change the data size (event splitting, for
+            %   example) are over- or under-estimated. Nothing is read from disk
+            %   except the file sizes.
+            %
+            %   EST fields:
+            %       steps  - table: nodeID, ramFactor, factorSource ("declared" |
+            %                "default"), estimatedPeakGB (NaN when no source file
+            %                was found). One row per step with a DATA input.
+            %       basis  - struct: saveFolder, fileName, gigabytes of the largest
+            %                source file (empty text and 0 when none was found).
+
+            maxBytes = 0;
+            basisFolder = "";
+            basisFile = "";
+            for iNode = 1:numel(obj.nodes)
+                node = obj.nodes(iNode);
+                if strcmpi(char(string(node.kind)), 'stream')
+                    continue
+                end
+                for iFolder = 1:numel(obj.SaveFolderList)
+                    folder = char(string(obj.SaveFolderList{iFolder}));
+                    [actualPath, actualName, found] = ...
+                        obj.resolveActualOutputFile(folder, string(node.name));
+                    if ~found
+                        continue
+                    end
+                    d = dir(char(actualPath));
+                    if ~isempty(d) && double(d(1).bytes) > maxBytes
+                        maxBytes = double(d(1).bytes);
+                        basisFolder = string(folder);
+                        basisFile = actualName;
+                    end
+                end
+            end
+
+            nodeID = zeros(0, 1);
+            ramFactor = zeros(0, 1);
+            factorSource = strings(0, 1);
+            estimatedPeakGB = zeros(0, 1);
+            for iNode = 1:numel(obj.nodes)
+                node = obj.nodes(iNode);
+                if ~strcmpi(char(string(node.kind)), 'stream') || ...
+                        ~isfield(node, 'info') || ~isfield(node.info, 'inputs') || ...
+                        isempty(node.info.inputs)
+                    continue
+                end
+                hasData = any(arrayfun(@(in) isfield(in, 'isData') && ...
+                    ~isempty(in.isData) && logical(in.isData), node.info.inputs));
+                if ~hasData
+                    continue
+                end
+                [factor, source] = PipelineManager.resolveRamFactor( ...
+                    node.info, obj.ramSafetyDataMultiplier);
+                nodeID(end+1, 1) = node.id; %#ok<AGROW>
+                ramFactor(end+1, 1) = factor; %#ok<AGROW>
+                factorSource(end+1, 1) = string(source); %#ok<AGROW>
+                if maxBytes > 0
+                    estimatedPeakGB(end+1, 1) = factor * maxBytes / 2^30; %#ok<AGROW>
+                else
+                    estimatedPeakGB(end+1, 1) = NaN; %#ok<AGROW>
+                end
+            end
+
+            est = struct();
+            est.steps = table(nodeID, ramFactor, factorSource, estimatedPeakGB);
+            est.basis = struct('saveFolder', basisFolder, 'fileName', basisFile, ...
+                'gigabytes', maxBytes / 2^30);
         end
 
     end
 
     methods (Access = private)
+
+        function txt = ramEstimateSuffix(~, ramEstimate, nodeID)
+            %RAMESTIMATESUFFIX Text naming a step's estimated peak RAM, or ''.
+            txt = '';
+            if isempty(ramEstimate) || ~isstruct(ramEstimate) || ...
+                    ~istable(ramEstimate.steps) || isempty(ramEstimate.steps)
+                return
+            end
+            row = find(ramEstimate.steps.nodeID == nodeID, 1);
+            if isempty(row) || ~isfinite(ramEstimate.steps.estimatedPeakGB(row))
+                return
+            end
+            txt = sprintf(' | estimated peak %.1f GB (%s, %.1f GB)', ...
+                ramEstimate.steps.estimatedPeakGB(row), ...
+                char(ramEstimate.basis.fileName), ramEstimate.basis.gigabytes);
+        end
 
         function acknowledgedOn = rigAcknowledgementTime(obj, folder)
             %RIGACKNOWLEDGEMENTTIME Latest acknowledged rig conflict of FOLDER.
@@ -10335,6 +10441,12 @@ classdef PipelineManager < handle
             end
 
             offenders = strings(0,1);
+            ramEstimate = [];
+            try
+                ramEstimate = obj.getRamEstimate();
+            catch
+                % The estimate only enriches the message.
+            end
 
             for iNode = 1:numel(obj.nodes)
 
@@ -10373,8 +10485,9 @@ classdef PipelineManager < handle
 
                     if ~supportsFile
                         offenders(end+1,1) = sprintf( ...
-                            'node tag="%s" | function="%s" | nodeID=%d | input="%s" | supportsFile=%d', ...
-                            nodeTag, funcName, node.id, char(string(inDef.name)), supportsFile); %#ok<AGROW>
+                            'node tag="%s" | function="%s" | nodeID=%d | input="%s" | supportsFile=%d%s', ...
+                            nodeTag, funcName, node.id, char(string(inDef.name)), supportsFile, ...
+                            obj.ramEstimateSuffix(ramEstimate, node.id)); %#ok<AGROW>
                     end
                 end
             end

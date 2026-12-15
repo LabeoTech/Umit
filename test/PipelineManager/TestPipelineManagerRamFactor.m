@@ -267,6 +267,45 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestPipelineManagerRa
             testCase.verifyEqual(decision.mode, "RAM");
             testCase.verifySubstring(decision.estimate, 'factor 2');
         end
+
+        % ------------------------------------------------ plan estimate
+        function theExecutionPlanEstimatesThePeakOfEachStep(testCase)
+            % Declared factor 5 and the default 2.0, both on the one source file.
+            pm = testCase.newManager();
+            id = pm.addStep('pmRamPlain', 'input', testCase.SourceFile);
+            pm.addStep('pmRamDeclared', 'input', id);
+            plan = pm.getExecutionPlan();
+            est = plan.ramEstimate;
+            steps = est.steps;
+            testCase.verifyEqual(height(steps), 2);
+            testCase.verifyEqual(steps.ramFactor.', [testCase.DefaultFactor 5]);
+            testCase.verifyEqual(steps.factorSource.', ["default" "declared"]);
+            testCase.verifyEqual(steps.estimatedPeakGB.', ...
+                [testCase.DefaultFactor 5] * testCase.FileBytes / 2^30, 'AbsTol', 1e-12);
+            testCase.verifyEqual(est.basis.fileName, "green.dat");
+            testCase.verifyEqual(est.basis.gigabytes, testCase.FileBytes / 2^30, 'AbsTol', 1e-12);
+        end
+
+        function theEstimateUsesTheGlobalMultiplierForUndeclaredSteps(testCase)
+            pm = testCase.newManager();
+            pm.ramSafetyDataMultiplier = 3.5;
+            pm.addStep('pmRamPlain', 'input', testCase.SourceFile);
+            est = pm.getRamEstimate();
+            testCase.verifyEqual(est.steps.ramFactor, 3.5);
+            testCase.verifyEqual(est.steps.estimatedPeakGB, 3.5 * testCase.FileBytes / 2^30, ...
+                'AbsTol', 1e-12);
+        end
+
+        function theEstimateIsNaNWhenNoSourceFileExists(testCase)
+            pm = testCase.newManager();
+            pm.addStep('pmRamDeclared', 'input', testCase.SourceFile);
+            delete(testCase.SourceFile);
+            est = pm.getRamEstimate();
+            testCase.verifyEqual(est.steps.ramFactor, 5);
+            testCase.verifyTrue(isnan(est.steps.estimatedPeakGB));
+            testCase.verifyEqual(est.basis.gigabytes, 0);
+            testCase.verifyEqual(est.basis.fileName, "");
+        end
     end
 
     methods
