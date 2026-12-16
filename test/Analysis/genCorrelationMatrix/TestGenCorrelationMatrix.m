@@ -20,8 +20,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
     % Fixture policy:
     %   - All tests use small, fully synthetic single-pixel or few-pixel ROIs
     %     with deterministic, non-orthogonal signals so expected correlation
-    %     values can be computed independently with the builtin CORR and
-    %     compared directly. No external fixture data is required.
+    %     values can be computed independently with the base MATLAB
+    %     CORRCOEF and compared directly. No external fixture data is required.
 
     properties
         TempFolder
@@ -65,7 +65,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
             [imgData, roiA, roiB, sigA, sigB] = iBuildTwoSinglePixelROIs();
             saveFolder = iSaveROIs(testCase, [roiA, roiB], [4 6]);
 
-            expected = corr(sigA(:), sigB(:));
+            expected = iRefCorr(sigA(:), sigB(:));
 
             for algo = {'centroid_vs_centroid', 'avg_vs_avg'}
                 [rho, labels] = iRunAndReadCorr(saveFolder, imgData, ...
@@ -82,7 +82,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
             [imgData, roiSeed, roiTarget, sigS, pixelSigs] = iBuildSeedAndThreePixelTarget();
             saveFolder = iSaveROIs(testCase, [roiSeed, roiTarget], [5 7]);
 
-            perPixelRho = cellfun(@(s) corr(sigS(:), s(:)), pixelSigs);
+            perPixelRho = cellfun(@(s) iRefCorr(sigS(:), s(:)), pixelSigs);
             expected = feval(aggFcn, perPixelRho);
 
             [rho, labels] = iRunAndReadCorr(saveFolder, imgData, ...
@@ -180,13 +180,13 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
 
             outCC = genCorrelationMatrix(datFile, saveFolder);
             testCase.verifyEqual(double(outCC.data.CorrMatrix.value(iS1, iS2)), ...
-                corr(sigS1, sigS2), 'AbsTol', 1e-4);
+                iRefCorr(sigS1, sigS2), 'AbsTol', 1e-4);
 
             outAvg = genCorrelationMatrix(datFile, saveFolder, 'CorrAlgorithm', 'avg_vs_avg');
             testCase.verifyEqual(double(outAvg.data.CorrMatrix.value(iS1, iT)), ...
-                corr(sigS1, mean(tPixels, 2)), 'AbsTol', 1e-4);
+                iRefCorr(sigS1, mean(tPixels, 2)), 'AbsTol', 1e-4);
 
-            expectedAgg = mean(arrayfun(@(k) corr(sigS1, tPixels(:, k)), 1:4));
+            expectedAgg = mean(arrayfun(@(k) iRefCorr(sigS1, tPixels(:, k)), 1:4));
             outAgg = genCorrelationMatrix(datFile, saveFolder, ...
                 'CorrAlgorithm', 'centroid_vs_agg');
             testCase.verifyEqual(double(outAgg.data.CorrMatrix.value(iS1, iT)), ...
@@ -201,11 +201,11 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
             spc = load(fullfile(saveFolder, spcFile), '-mat');
             testCase.verifyEqual(double(spc.data.S1.value(3, 5)), 1, 'AbsTol', 1e-4);
             testCase.verifyEqual(double(spc.data.S1.value(10, 33)), ...
-                corr(sigS1, trace(10, 33)), 'AbsTol', 1e-4);
+                iRefCorr(sigS1, trace(10, 33)), 'AbsTol', 1e-4);
             testCase.verifyEqual(double(spc.data.S2.value(32, 64)), ...
-                corr(sigS2, trace(32, 64)), 'AbsTol', 1e-4);
+                iRefCorr(sigS2, trace(32, 64)), 'AbsTol', 1e-4);
             testCase.verifyEqual(double(spc.data.S2.value(1, 1)), ...
-                corr(sigS2, trace(1, 1)), 'AbsTol', 1e-4);
+                iRefCorr(sigS2, trace(1, 1)), 'AbsTol', 1e-4);
         end
 
         function testRejectsArrayUMTFileAndEventSplitInput(testCase)
@@ -303,13 +303,38 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
             ia = find(strcmp(labels, 'ROI_A'), 1);
             ib = find(strcmp(labels, 'ROI_B'), 1);
 
-            expected = corr(sigA(:), sigB(:), 'rows', 'pairwise');
+            expected = iRefCorr(sigA(:), sigB(:));
 
             % Before the P1-7 fix, bare CORRCOEF returned NaN for any pair
             % touching a NaN sample -- confirm that no longer happens and the
             % pairwise-complete estimator is used instead.
             testCase.verifyFalse(isnan(rho(ia, ib)));
             testCase.verifyEqual(double(rho(ia, ib)), double(expected), 'AbsTol', 1e-4);
+        end
+
+        function testPairwiseCorrelationWithDifferentMaskPerPixel(testCase)
+            % Each pixel misses different samples, on top of a large offset.
+            % The last one is constant where the seed is valid: no
+            % correlation exists, so it must be left out of the aggregate.
+            [imgData, roiSeed, roiTarget, sigS, pixelSigs] = iBuildSeedAndThreePixelTarget();
+            sigS(1:5) = NaN;
+            pixelSigs{1}([7 12]) = NaN;
+            pixelSigs{2}(18:25) = NaN;
+            pixelSigs{3}(6:end) = 2;
+            imgData(1, 6, :) = 1000 + sigS;
+            for k = 1:3
+                imgData(3, 3 + k, :) = 1000 + pixelSigs{k};
+            end
+            saveFolder = iSaveROIs(testCase, [roiSeed, roiTarget], [5 7]);
+
+            [rho, labels] = iRunAndReadCorr(saveFolder, imgData, ...
+                'CorrAlgorithm', 'centroid_vs_agg', 'SpatialAggFcn', 'mean');
+            iSeed = find(strcmp(labels, 'Seed'), 1);
+            iTarget = find(strcmp(labels, 'Target'), 1);
+
+            expected = mean([iRefCorr(sigS(:), pixelSigs{1}(:)), ...
+                iRefCorr(sigS(:), pixelSigs{2}(:))]);
+            testCase.verifyEqual(double(rho(iSeed, iTarget)), expected, 'AbsTol', 1e-4);
         end
 
         function testNaNHandlingOmitsFullyMaskedPixelFromAggregate(testCase)
@@ -338,7 +363,7 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestGenCorrelationMat
 
             % The fully-NaN target pixel must be excluded from the omitnan
             % mean instead of making the whole aggregate NaN.
-            expected = corr(sigS(:), sigT(:));
+            expected = iRefCorr(sigS(:), sigT(:));
             testCase.verifyEqual(double(rho(iSeed, iTarget)), double(expected), 'AbsTol', 1e-4);
             testCase.verifyEqual(double(rho(iSeed, iSeed)), double(1), 'AbsTol', 1e-4);
         end
@@ -348,6 +373,12 @@ end
 % =========================================================================
 % Local helpers
 % =========================================================================
+
+function r = iRefCorr(x, y)
+%IREFCORR Reference correlation of two column vectors, NaN samples dropped.
+c = corrcoef(x, y, 'Rows', 'pairwise');
+r = c(1, 2);
+end
 
 function saveFolder = iSaveROIs(testCase, rois, imageSizeYX)
 %ISAVEROIS Save an ROI struct array as myROI.roi in a fresh subfolder.

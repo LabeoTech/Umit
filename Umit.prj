@@ -13,15 +13,12 @@ In memory of our friend and collegue Umit Keysan (1992-2019)</param.description>
     <param.output>${PROJECT_ROOT}\Umit.mltbx</param.output>
     <param.products.name>
       <item>Image Processing Toolbox</item>
-      <item>Statistics and Machine Learning Toolbox</item>
     </param.products.name>
     <param.products.id>
       <item>17</item>
-      <item>19</item>
     </param.products.id>
     <param.products.version>
       <item>10.4</item>
-      <item>11.5</item>
     </param.products.version>
     <param.platforms />
     <param.guid>9fb2ddcb-b8a2-4383-afe1-d7d89e57b7ac</param.guid>

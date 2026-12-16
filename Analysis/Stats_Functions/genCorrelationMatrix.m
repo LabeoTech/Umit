@@ -47,8 +47,7 @@ function [outData, spcFile] = genCorrelationMatrix(data, SaveFolder, varargin)
 %         resident in RAM until saved.
 %       - Traces that are entirely NaN (masked pixels) are reported as NaN
 %         and do not propagate into the coefficients of the other ROIs.
-%         Partially masked traces use the pairwise-complete estimator, which
-%         requires the Statistics and Machine Learning Toolbox.
+%         Partially masked traces use the pairwise-complete estimator.
 
 default_Output = 'corrMatrix.umt';
 spcFileName = 'corrMatrix_SPCMaps.umt';
@@ -455,9 +454,9 @@ Xk = X(:, keepX);
 Yk = Y(:, keepY);
 
 if any(isnan(Xk), 'all') || any(isnan(Yk), 'all')
-    % Only some samples of these traces are masked. CORR drops NaN samples
-    % per pair, which is slower but is the only correct reduction here.
-    Rk = corr(Xk, Yk, 'rows', 'pairwise');
+    % Only some samples of these traces are masked: NaN samples must be
+    % dropped per pair, which is the only correct reduction here.
+    Rk = iPairwiseCorr(Xk, Yk);
 else
     Rk = iFastCorr(Xk, Yk);
 end
@@ -479,6 +478,51 @@ R = Xc' * Yc;
 
 % Guard against rounding pushing a coefficient just outside [-1, 1].
 R = max(min(R, 1), -1);
+end
+
+function R = iPairwiseCorr(X, Y)
+%IPAIRWISECORR Correlate columns, using the samples valid in both traces.
+%
+%   Same result as CORR(X, Y, 'rows', 'pairwise') without the Statistics and
+%   Machine Learning Toolbox. The per-pair sums are matrix products of the
+%   data and of the masks of valid samples. Pairs with fewer than two common
+%   samples, or with a constant trace over them, are NaN.
+
+% Columns of Y per block: keeps the double-precision copies near 256 MB.
+blockSize = max(1, floor(2^28 / (32 * size(Y, 1))));
+relTol = 1e-12; % Variance below this fraction of the power is rounding.
+
+% Centering first keeps the sums accurate for data with a large offset.
+X = double(X);
+X = X - mean(X, 1, 'omitnan');
+validX = double(~isnan(X));
+X(validX == 0) = 0;
+X2 = X.^2;
+
+R = nan(size(X, 2), size(Y, 2));
+for first = 1:blockSize:size(Y, 2)
+    cols = first:min(first + blockSize - 1, size(Y, 2));
+    Yb = double(Y(:, cols));
+    Yb = Yb - mean(Yb, 1, 'omitnan');
+    validY = double(~isnan(Yb));
+    Yb(validY == 0) = 0;
+
+    n = validX' * validY;
+    sumX = X' * validY;
+    sumY = validX' * Yb;
+    powX = X2' * validY;
+    powY = validX' * Yb.^2;
+    varX = powX - sumX.^2 ./ n;
+    varY = powY - sumY.^2 ./ n;
+
+    Rb = (X' * Yb - sumX .* sumY ./ n) ./ sqrt(varX .* varY);
+    isUndefined = n < 2 | varX <= relTol * powX | varY <= relTol * powY;
+
+    % Guard against rounding pushing a coefficient just outside [-1, 1].
+    Rb = max(min(Rb, 1), -1);
+    Rb(isUndefined) = NaN;
+    R(:, cols) = Rb;
+end
 end
 
 function out = iZFisherTruncated(data)
