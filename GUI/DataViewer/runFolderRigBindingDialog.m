@@ -60,7 +60,7 @@ try
         result.severity = 'warning';
     end
 catch ME
-    result.message = sprintf('Could not change the folder rig: %s', ME.message);
+    result.message = sprintf('Could not change the experiment rig: %s', ME.message);
     result.severity = 'error';
     [~, lockMessage, isLockError] = offerStaleLockClearing(parentFigure, ME, 'Folder', saveFolder);
     if isLockError

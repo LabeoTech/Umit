@@ -23,8 +23,8 @@ classdef (SharedTestFixtures = {UMITTemporaryRootFixture}) TestDataViewerManagem
 
             testCase.verifyEqual(app.RigMenu.Parent, app.ManagementMenu);
             testCase.verifyEqual(app.FolderRigMenu.Parent, app.RigMenu);
-            testCase.verifyEqual(app.FolderRigMenu.Text, 'Folder Rig');
-            % The Folder Rig actions are built only for loaded data.
+            testCase.verifyEqual(app.FolderRigMenu.Text, 'Experiment Rig');
+            % The Experiment Rig actions are built only for loaded data.
             testCase.verifyEmpty(app.FolderRigMenu.Children);
             testCase.verifyEqual(app.RigManagerMenu.Parent, app.RigMenu);
 

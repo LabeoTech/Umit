@@ -46,7 +46,7 @@ if ~report.isValid
     summary.tooltipLines = [{sprintf('Rig ledger: INVALID (%s)', UMITRigLedger.FileName)}, ...
         cellfun(@(issue) ['  ' issue], report.issues, 'UniformOutput', false), ...
         {['Rig-dependent processing is blocked until the file is restored from a backup ' ...
-        'or repaired (Management > Rig > Folder Rig > Repair Rig Ledger...).']}];
+        'or repaired (Management > Rig > Experiment Rig > Repair Rig Ledger...).']}];
     return
 end
 
@@ -111,6 +111,6 @@ if ~isempty(summary.committedLines)
 end
 if summary.hadConflict
     summary.tooltipLines{end+1} = ['This folder had a rig conflict (permanent mark): ' ...
-        'see Management > Rig > Folder Rig > Rig Ledger History.'];
+        'see Management > Rig > Experiment Rig > Rig Ledger History.'];
 end
 end

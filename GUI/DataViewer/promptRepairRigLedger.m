@@ -87,7 +87,7 @@ try
     [~, name, ext] = fileparts(quarantine.quarantinedFile);
     result.changed = true;
     result.message = sprintf(['The invalid rig ledger was moved aside as %s. The folder has no ' ...
-        'rig: bind one with Management > Rig > Folder Rig > Bind / Rebind Rig.'], [name ext]);
+        'rig: bind one with Management > Rig > Experiment Rig > Bind / Rebind Rig.'], [name ext]);
     result.severity = 'warning';
 catch ME
     result.message = sprintf('Could not repair the rig ledger: %s', ME.message);
