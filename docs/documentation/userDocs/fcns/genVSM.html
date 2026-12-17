@@ -43,7 +43,7 @@ grand_parent: Functions
     <h2 id="genvsm-generate-a-visual-sign-map-and-cortical-area-rois">genVSM - generate a visual sign map and cortical-area ROIs</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function receives the <samp>.umt</samp> file made by <a href="./genRetinotopyMaps.html">genRetinotopyMaps</a> (azimuth and elevation maps, each Y,X,F) and creates a visual sign map, an image (Y,X) saved as a UMT. The map is then split into connected patches, and each patch is saved as a region of interest (named CtxArea_1, CtxArea_2, ...) in a <samp>.roi</samp> file.</p>
+      <p><strong>What it is.</strong> This function receives the <samp>.umt</samp> file made by <a href="./genRetinotopyMaps.html">genRetinotopyMaps</a> (azimuth and elevation maps, each with an amplitude and a phase image) and creates a visual sign map, an image saved as a UMT. The map is then split into connected patches, and each patch is saved as a region of interest (named CtxArea_1, CtxArea_2, ...) in a <samp>.roi</samp> file.</p>
       <p><strong>Used for.</strong> Use it after <a href="./genRetinotopyMaps.html">genRetinotopyMaps</a>, as a final step, to outline visual cortical areas. It only accepts the <samp>.umt</samp> output of <a href="./genRetinotopyMaps.html">genRetinotopyMaps</a> with both the azimuth and the elevation map (Direction = All). The patch names do not identify anatomical areas. It writes the <samp>.roi</samp> file (<samp>VisualCtxAreas.roi</samp> by default) in the save folder, which can be opened in DataViewer.</p>
     </div>
     <!-- umit-summary:end -->

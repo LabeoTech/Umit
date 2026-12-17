@@ -23,8 +23,8 @@ nav_order: 1
     <h2 id="imagesclassification">ImagesClassification</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function reads the raw acquisition folder of a LabeoTech imaging system (<samp>img_xxxx.bin</samp> files and <samp>info.txt</samp>) and creates one image time series <samp>.dat</samp> file (dimensions Y,X,T, single precision) for each illumination channel (for example red, green, speckle or fluorescence), plus an <samp>AcqInfos.mat</samp> file describing the acquisition. Optional spatial and temporal binning make the images smaller and reduce the number of frames.</p>
-      <p><strong>Used for.</strong> Usually the first step when starting from raw LabeoTech data; no earlier step is needed. Importing into a Save Folder that already holds an import deletes the files derived from the previous data (zipped first by default) and resets the rig information recorded for the folder. Stimulation triggers are not imported here: use <a href="./getEvents.html">getEvents</a>.</p>
+      <p><strong>What it is.</strong> This function reads the raw acquisition folder of a LabeoTech imaging system (<samp>img_xxxx.bin</samp> files and <samp>info.txt</samp>) and creates one image time series <samp>.dat</samp> file (single precision) for each illumination channel (for example red, green, speckle or fluorescence), plus an <samp>AcqInfos.mat</samp> file describing the acquisition. Optional spatial and temporal binning make the images smaller and reduce the number of frames.</p>
+      <p><strong>Used for.</strong> Usually the first step when starting from raw LabeoTech data; no earlier step is needed. Importing into a Save Folder that already holds an import deletes the files derived from the previous data (zipped first by default) and resets the imaging system information recorded for the experiment. Stimulation triggers are not imported here: use <a href="./getEvents.html">getEvents</a>.</p>
     </div>
     <!-- umit-summary:end -->
     <hr>
@@ -49,16 +49,16 @@ nav_order: 1
       <li>Speckle</li>
       <li>fluo / fluo_475 / fluo_567</li>
     </ul>
-    <p>and the file <samp>AcqInfos.mat</samp>. <samp>AcqInfos.mat</samp> does not hold rig information: the rig of the folder is recorded in its <a href="../other/mat-files-organization.html#umitrigledger-json">folder rig ledger</a> (<samp>UMITRigLedger.json</samp>).</p>
+    <p>and the file <samp>AcqInfos.mat</samp>. <samp>AcqInfos.mat</samp> does not hold information about the imaging system, which is recorded in the <a href="../other/mat-files-organization.html#umitrigledger-json">experiment rig ledger</a> (<samp>UMITRigLedger.json</samp>).</p>
     <p>The images are saved in single precision: the 16-bit raw counts are converted to single values with the same numbers.</p>
-    <h3 id="rig">Rig and camera coregistration</h3>
+    <h3 id="rig">Imaging system and camera coregistration</h3>
     <hr>
     <ul>
-      <li><b>Single-camera data</b> do not use a rig. A first import records the folder as "no rig" in its rig ledger. A re-import keeps the rig binding the folder already has. To process the folder with rig-dependent functions such as <a href="HemoCompute.html">HemoCompute</a>, bind a rig in <a href="../apps/folder-rig.html">DataViewer (Management &gt; Rig &gt; Folder Rig)</a>.</li>
+      <li><b>Single-camera data</b> do not use an imaging system description (a rig). A first import records the folder as "no rig" in its rig ledger. A re-import keeps the rig binding the folder already has. To process the folder with functions that depend on the imaging system, such as <a href="HemoCompute.html">HemoCompute</a>, bind one in <a href="../apps/folder-rig.html">DataViewer (Management &gt; Rig &gt; Folder Rig)</a>.</li>
       <li><b>Dual-camera data</b> use the <b>Active rig</b> of the <a href="../tools/rig-manager_tool.html">rig library</a> and its active camera coregistration. The transform is applied to the second camera, and the folder is bound to the Active rig with that coregistration.</li>
       <li>If there is no Active rig, if the Active rig has no active coregistration, or if the transform cannot be applied, the dual-camera data are imported <b>without coregistration</b>. The warning <samp>Umitoolbox:ImagesClassification:ImportedWithoutCoregistration</samp> gives the reason and asks you to set an Active rig with an active coregistration in the Rig Manager, then to re-import. A new folder is then recorded as "no rig"; a folder that was already bound keeps its optics binding, without a coregistration.</li>
       <li>A calibration that turns out to be wrong is fixed with <b>Recalibrate</b> in the <a href="../tools/dual-cam-coregistration_tool.html">Camera Coregistration tool</a>, followed by a re-import of the raw data. There is no option to import dual-camera data without the active calibration.</li>
-      <li>Several Active rigs, or an invalid folder rig ledger, stop the import before the SaveFolder is touched. No rig is ever created by an import.</li>
+      <li>Several Active rigs, or an invalid experiment rig ledger, stop the import before the SaveFolder is touched. No rig is ever created by an import.</li>
     </ul>
     <h3 id="fresh-import">Importing into a used Save Folder (fresh import)</h3>
     <hr>

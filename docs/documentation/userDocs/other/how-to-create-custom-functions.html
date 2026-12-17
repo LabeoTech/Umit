@@ -41,7 +41,7 @@ end
 
 % supportsFile=true is valid only after filename input is implemented and tested.
 info = PipelineManager.addInput(info,'data','ImageTimeSeries', ...
-    'Numeric YXT input.','position',1,'isData',true, ...
+    'Image time series.','position',1,'isData',true, ...
     'supportsFile',false,'dataMode','ram');
 
 % outputMode='data' means return the value; PipelineManager manages persistence.
@@ -72,18 +72,18 @@ info = PipelineManager.addOutput(info,'outData','ImageTimeSeries','data', ...
 <tr><td>Correlation maps from several seeds</td><td>Y, X, Seed</td><td>one</td><td><samp>.umt</samp> only</td></tr>
 <tr><td>ROI time courses</td><td>ROI, T</td><td>one</td><td><samp>.umt</samp> only</td></tr>
 <tr><td>Average image stack across animals</td><td>Y, X, T</td><td>several</td><td><samp>.umt</samp> only</td></tr></table>
-<p>A seed is not a <samp>.dat</samp> dimension, so maps from several seeds cannot be stored in one <samp>.dat</samp> file. The toolbox's own <samp>genCorrelationMatrix</samp> stores them in one <samp>.umt</samp> file with one Y-X entry per seed.</p>
+<p>A seed is not a <samp>.dat</samp> dimension, so maps from several seeds cannot be stored in one <samp>.dat</samp> file. The toolbox's own <samp>genCorrelationMatrix</samp> stores them in one <samp>.umt</samp> file with one image entry per seed.</p>
 
 <h3 id="technical-rules-for-dat-output">Technical rules for .dat output</h3>
 <ul>
-<li>The axes of a <samp>.dat</samp> file always start with Y and X, followed by those of T, E and F that the data have, always in the order T, E, F. Examples of valid layouts are Y-X, Y-X-T, Y-X-E, Y-X-F and Y-X-T-E.</li>
+<li>The axes of a <samp>.dat</samp> file always start with Y and X, followed by those of T, E and F that the data have, always in the order T, E, F. Valid layouts are, for example, a single image, an image time series, one image per event, a frequency map, and an image time series split by events.</li>
 <li>Values are saved in single precision. <samp>saveData</samp> refuses any other numeric class, so convert the result with <samp>single</samp> before returning or saving it. A function that writes a <samp>.dat</samp> file itself and returns its name must write single too: PipelineManager checks every <samp>.dat</samp> file a step returns and stops the step with an error that names the file and its class when it is not single. For the same reason a <samp>.dat</samp> file in another class cannot be used as a pipeline source (in a run over several Save Folders, only the folder with such a file is skipped).</li>
-<li>Data with a T axis need a frame rate, which the file stores in its header. Data without a T axis store none.</li>
-<li>Not every tool opens every layout. <em>DataViewer</em> currently opens <samp>.dat</samp> files with the axes Y-X, Y-X-T, Y-X-E and Y-X-T-E; it does not open a Y-X-F <samp>.dat</samp> file. Check the layout against the tools your users will use before choosing <samp>.dat</samp> for such an output.</li>
+<li>Data with a time axis need a frame rate, which the file stores in its header. Data without a time axis store none.</li>
+<li>Not every tool opens every layout. <em>DataViewer</em> currently opens <samp>.dat</samp> files that hold a single image, an image time series, one image per event, or an image time series split by events; it does not open a frequency map saved as <samp>.dat</samp>. Check the layout against the tools your users will use before choosing <samp>.dat</samp> for such an output.</li>
 </ul>
 
 <h3 id="event-split-data-in-dat-files">Event-split data in .dat files</h3>
-<p>An event-split <samp>.dat</samp> file stores no event labels. Its E axis is matched to the recording's <samp>events.mat</samp> by size: one slice per event instance, or one slice per condition after averaging. For that matching to work, a function that saves an average over events as <samp>.dat</samp> must:</p>
+<p>An event-split <samp>.dat</samp> file stores no event labels. Its event axis is matched to the recording's <samp>events.mat</samp> by size: one slice per event instance, or one slice per condition after averaging. For that matching to work, a function that saves an average over events as <samp>.dat</samp> must:</p>
 <ul>
 <li>keep one slice for every condition, using NaN when all of its events were excluded;</li>
 <li>order the slices by each condition's first appearance in time.</li>
@@ -101,7 +101,7 @@ outData = single(result);                       % PipelineManager saves it as my
 % .umt: return a validated UMT structure. See Analysis/funcTemplateUMT.m.
 outData = genUMTStruct(result, 'kind', 'image', 'entryName', 'MeanImage', ...
     'dimNames', {'Y','X'});                     % PipelineManager saves it as myOutput.umt</code></pre>
-<p>When PipelineManager saves a returned array as <samp>.dat</samp>, it takes the axis names from the metadata of the input data if the output has the same layout, and otherwise from the declared semantic type of the output: <samp>ImageTimeSeries</samp> gives Y-X-T for a three-dimensional array and Y-X-T-E for a four-dimensional one; <samp>Image</samp> gives Y-X for a two-dimensional array and Y-X-E for a three-dimensional one. Other layouts, such as Y-X-F, cannot be inferred. In that case write the file yourself with <samp>saveData</samp> and name the axes.</p>
+<p>When PipelineManager saves a returned array as <samp>.dat</samp>, it takes the axis names from the metadata of the input data if the output has the same layout, and otherwise from the declared semantic type of the output: <samp>ImageTimeSeries</samp> gives an image time series for a three-dimensional array and an image time series split by events for a four-dimensional one; <samp>Image</samp> gives a single image for a two-dimensional array and one image per event for a three-dimensional one. Other layouts, such as a frequency map, cannot be inferred. In that case write the file yourself with <samp>saveData</samp> and name the axes.</p>
 <p>A function can also write files itself, for example in file mode or to save an additional result. Use the same <samp>saveData</samp> function:</p>
 <pre><code>% .dat: the axes are always named by you ('DimNames' is required).
 saveData(fullfile(SaveFolder, 'myOutput.dat'), single(result), ...
@@ -109,7 +109,7 @@ saveData(fullfile(SaveFolder, 'myOutput.dat'), single(result), ...
 
 % .umt: pass a UMT structure. It is validated before it is written.
 saveData(fullfile(SaveFolder, 'myOutput.umt'), umtStruct);</code></pre>
-<p>Instead of <samp>'FrameRateHz'</samp> you can pass <samp>'Info', info</samp>, the metadata of the input file returned by <samp>loadMetaData</samp>, so that the output inherits its frame rate and exposure. Data with a T axis and neither of the two are refused (<samp>Umitoolbox:saveData:missingFrameRate</samp>).</p>
+<p>Instead of <samp>'FrameRateHz'</samp> you can pass <samp>'Info', info</samp>, the metadata of the input file returned by <samp>loadMetaData</samp>, so that the output inherits its frame rate and exposure. Data with a time axis and neither of the two are refused (<samp>Umitoolbox:saveData:missingFrameRate</samp>).</p>
 <p>A <samp>.dat</samp> output that is too large for the computer's memory cannot be built as one array. Write it in pieces instead, with <samp>spatialSlabIO('create')</samp>, <samp>'write'</samp> and <samp>'finalize'</samp>, and return the name of the file. <samp>Analysis/Filters/normalizeZScore.m</samp> and <samp>Analysis/Imaging/split_data_by_event.m</samp> are working examples. The functions for describing, reading, and writing <samp>.dat</samp> files are explained in <a href="#reading-and-writing-dat-files">Reading and writing .dat files</a>.</p>
 
 <h2 id="initialize-a-fresh-save-folder">Initialize a fresh Save Folder</h2>
@@ -136,9 +136,9 @@ info.freshSaveFolderRole = 'acquisition-companion';</code></pre>
 <pre><code>function outData = scaleImage(data,SaveFolder,varargin)
 if nargin == 1 && strcmpi(string(data),'pipelineInfo')
     info = PipelineManager.createPipelineInfo('scaleImage', ...
-        'Scale a YXT image time series.');
+        'Scale an image time series.');
     info = PipelineManager.addInput(info,'data','ImageTimeSeries', ...
-        'Numeric YXT input.','position',1,'callType','positional', ...
+        'Numeric image time series.','position',1,'callType','positional', ...
         'isData',true,'supportsFile',false,'dataMode','ram');
     info = PipelineManager.addInput(info,'SaveFolder','SaveFolder', ...
         'Current dataset folder.','position',2,'callType','positional', ...
@@ -148,7 +148,7 @@ if nargin == 1 && strcmpi(string(data),'pipelineInfo')
         'callType','namevalue','default',1,'allowed',[0 Inf], ...
         'dataType','double');
     info = PipelineManager.addOutput(info,'outData','ImageTimeSeries', ...
-        'data','Scaled YXT output.','scaleImage.dat',1,'isData',true);
+        'data','Scaled image time series.','scaleImage.dat',1,'isData',true);
     outData = info;
     return
 end
@@ -188,7 +188,7 @@ pm = PipelineManager(tempdir,'Missing');  % then inspect pm.funcList</code></pre
 <h3 id="old-metadata-fields">Replacing metaData fields</h3>
 <p>The metadata of a <samp>.dat</samp> file, as returned by <samp>loadMetaData</samp>, has a new, fixed set of fields. The old field names no longer exist in it.</p>
 <table><tr><th>Old field of <samp>metaData</samp></th><th>Now</th><th>Notes</th></tr>
-<tr><td><samp>Freq</samp>, <samp>FrameRateHz</samp></td><td><samp>info.frameRateHz</samp></td><td>NaN when the file has no T axis. Inside a function use a <samp>'FrameRateHz'</samp> <samp>sourceInfo</samp> input (see below).</td></tr>
+<tr><td><samp>Freq</samp>, <samp>FrameRateHz</samp></td><td><samp>info.frameRateHz</samp></td><td>NaN when the file has no time axis. Inside a function use a <samp>'FrameRateHz'</samp> <samp>sourceInfo</samp> input (see below).</td></tr>
 <tr><td><samp>ExposureMsec</samp></td><td><samp>info.exposureMsec</samp></td><td>NaN when unknown.</td></tr>
 <tr><td><samp>dim_names</samp></td><td><samp>info.dimNames</samp></td><td>For example <samp>{'Y','X','T'}</samp>. Inside a function use a <samp>'DimNames'</samp> <samp>sourceInfo</samp> input.</td></tr>
 <tr><td><samp>Height</samp></td><td><samp>datAxisSize(info, 'Y')</samp></td><td>Number of image rows.</td></tr>
@@ -215,21 +215,21 @@ frameRateHz = resolveDataInfoValue('frameRateHz', p.Results.FrameRateHz, data, m
 <p>By default (<samp>'required'</samp> is true) PipelineManager reports an error before the pipeline runs if a <samp>sourceInfo</samp> value cannot be found in the data. Pass <samp>'required', false</samp> for a value that your function can do without. By default the value comes from the first data input; <samp>'sourceInput'</samp> selects another data input.</p>
 
 <h3 id="metadata-effects">Telling PipelineManager what your function does to the metadata (optional)</h3>
-<p>Most functions return data with the same frame rate, axes, and exposure as their input and need to declare nothing. If your function removes or sets one of them, for example it drops the T axis, you can say so with <samp>PipelineManager.addMetaEffect</samp>. PipelineManager then follows the change from step to step before the pipeline runs and reports a later step that needs a value your function removed, naming your step in the message. Without the declaration your function works exactly the same; the only difference is that such a problem is found when the later step runs instead of before.</p>
+<p>Most functions return data with the same frame rate, axes, and exposure as their input and need to declare nothing. If your function removes or sets one of them, for example it drops the time axis, you can say so with <samp>PipelineManager.addMetaEffect</samp>. PipelineManager then follows the change from step to step before the pipeline runs and reports a later step that needs a value your function removed, naming your step in the message. Without the declaration your function works exactly the same; the only difference is that such a problem is found when the later step runs instead of before.</p>
 <p>Each call describes one field: <samp>'frameRateHz'</samp>, <samp>'dimNames'</samp>, or <samp>'exposureMsec'</samp> (the same names as the <samp>sourceField</samp> of the <samp>sourceInfo</samp> inputs). The effect is one of two words; a field without a rule is unchanged.</p>
 <table><tr><th>Effect</th><th>Meaning</th><th>Give exactly one of</th></tr>
 <tr><td><samp>'dropped'</samp></td><td>Later steps see the value as unknown.</td><td>nothing</td></tr>
 <tr><td><samp>'new'</samp></td><td>Later steps see a new value.</td><td><samp>'value'</samp> (a fixed value), <samp>'fromParameter'</samp> (the name of one of your parameters that holds the value), or <samp>'map'</samp> (axes only, see below)</td></tr></table>
-<p>Axes are written as letters, one per axis: <samp>'YXTE'</samp> means Y-X-T-E. A <samp>'map'</samp> lists the layouts your function accepts and what each becomes, for example <samp>{'YXT','YX'; 'YXTE','YXE'}</samp>. An input layout that is not listed is treated as unknown afterwards. A rule can apply only when one parameter has a given value: <samp>'when', {'dimensionName','T'}</samp>. The first rule of a field whose condition holds is used, and a rule without <samp>'when'</samp> must come last for its field.</p>
+<p>Axes are written as letters, one per axis: <samp>'YXT'</samp> is an image time series and <samp>'YXTE'</samp> an image time series split by events. A <samp>'map'</samp> lists the layouts your function accepts and what each becomes, for example <samp>{'YXT','YX'; 'YXTE','YXE'}</samp>. An input layout that is not listed is treated as unknown afterwards. A rule can apply only when one parameter has a given value: <samp>'when', {'dimensionName','T'}</samp>. The first rule of a field whose condition holds is used, and a rule without <samp>'when'</samp> must come last for its field.</p>
 <pre><code>% In the pipelineInfo block, after the inputs and parameters.
-% Aggregating over T removes the T axis and the frame rate:
+% Aggregating over time removes the time axis and the frame rate:
 info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped', ...
     'when', {'dimensionName', 'T'});
 info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', ...
     'when', {'dimensionName', 'T'}, ...
     'map', {'YXT', 'YX'; 'YXTE', 'YXE'});
 
-% An output that is always Y-X-E and has no frame rate:
+% An output that is always one image per event and has no frame rate:
 info = PipelineManager.addMetaEffect(info, 'dimNames', 'new', 'value', 'YXE');
 info = PipelineManager.addMetaEffect(info, 'frameRateHz', 'dropped');</code></pre>
 <p>The declaration only informs the check before the run. It never changes what your function writes, so keep it in agreement with the header your function saves.</p>
@@ -264,13 +264,13 @@ spatialSlabIO('write', slabOut, xIdx, slab);
 spatialSlabIO('finalize', slabOut);</code></pre>
 <ul>
 <li><samp>'DimNames'</samp> is required whenever <samp>saveData</samp> writes an array. It never guesses the axes. Pass the names of the axes of the array, for example <samp>{'Y','X','T'}</samp> (see <a href="#choosing-the-output-format">Choosing the output format</a>).</li>
-<li>The frame rate of an output with a T axis comes from <samp>'FrameRateHz'</samp> or from <samp>'Info'</samp>, the <samp>loadMetaData</samp> result of the input file. It is never taken from <samp>AcqInfos.mat</samp>; without either, <samp>saveData</samp> stops with <samp>Umitoolbox:saveData:missingFrameRate</samp>.</li>
+<li>The frame rate of an output with a time axis comes from <samp>'FrameRateHz'</samp> or from <samp>'Info'</samp>, the <samp>loadMetaData</samp> result of the input file. It is never taken from <samp>AcqInfos.mat</samp>; without either, <samp>saveData</samp> stops with <samp>Umitoolbox:saveData:missingFrameRate</samp>.</li>
 <li>A file may be written only once it is complete: always end a piece-by-piece write with <samp>'finalize'</samp>. A file that was only closed is marked incomplete, and loading it prints a warning.</li>
 <li>Describe every file with <samp>loadMetaData</samp>, and use the file that belongs to the data being processed, not the first file found in the Save Folder.</li>
 </ul>
 
 <h3 id="checking-the-layout">Checking the layout</h3>
-<p>A <samp>.dat</samp> file can have several axis layouts (Y-X, Y-X-T, Y-X-T-E, Y-X-E, Y-X-F). A function written for Y-X-T data would silently mis-shape the others. Call <samp>assertDatLayout</samp> on the metadata before reading or writing anything:</p>
+<p>A <samp>.dat</samp> file can have several axis layouts: a single image, an image time series, an image time series split by events, one image per event, or a frequency map. A function written for image time series would silently mis-shape the others. Call <samp>assertDatLayout</samp> on the metadata before reading or writing anything:</p>
 <pre><code>assertDatLayout(info, { {'Y','X','T'}, {'Y','X','T','E'} }, mfilename);</code></pre>
 <p>The second argument lists every layout your function supports. For any other layout, the function stops with the error <samp>Umitoolbox:&lt;function&gt;:unsupportedLayout</samp>, whose message names the file, its axes, and the layouts accepted. The check also works on a list of axis names alone: <samp>assertDatLayout(struct('dimNames', {dimNames}), layouts, mfilename)</samp>.</p>
 <p><strong>Optional: report it before the run.</strong> If you also declare the layouts in the <samp>pipelineInfo</samp> block, PipelineManager reports a step whose input will have other axes before the pipeline runs, and names the step that produced those axes. Use the same layouts, written as axis letters, one per axis:</p>
@@ -281,7 +281,7 @@ spatialSlabIO('finalize', slabOut);</code></pre>
 <p>The function below smooths an image time series with a moving average along time. The window is given in seconds, so the function needs the frame rate. First, the old style:</p>
 <pre><code>% BEFORE (earlier release; no longer listed by PipelineManager)
 function [outData, metaData] = smoothInTime(data, metaData, varargin)
-% SMOOTHINTIME Moving-average smoothing of an image time series along T.
+% SMOOTHINTIME Moving-average smoothing of an image time series along time.
 
 % Defaults (PipelineManager read these lines as text):
 default_Output = 'smoothed.dat';
@@ -295,14 +295,14 @@ addOptional(p, 'opts', default_opts, @isstruct);
 parse(p, data, metaData, varargin{:});
 opts = p.Results.opts;
 
-assert(isequal(metaData.dim_names, {'Y','X','T'}), 'Data must be Y-X-T.');
+assert(isequal(metaData.dim_names, {'Y','X','T'}), 'Data must be an image time series.');
 windowFrames = max(1, round(opts.WindowSec * metaData.Freq));
 outData = movmean(data, windowFrames, 3);
 end</code></pre>
 <p>The updated function. Every difference from the old one is explained below the code.</p>
 <pre><code>% AFTER (current contract)
 function outData = smoothInTime(data, SaveFolder, varargin)
-% SMOOTHINTIME Moving-average smoothing of an image time series along T.
+% SMOOTHINTIME Moving-average smoothing of an image time series along time.
 
 if nargin == 1 &amp;&amp; strcmpi(string(data), 'pipelineInfo')
     outData = localGetPipelineInfo();
@@ -329,10 +329,10 @@ end
 
 function info = localGetPipelineInfo()
 info = PipelineManager.createPipelineInfo('smoothInTime', ...
-    'Smooth an image time series with a moving average along T.');
+    'Smooth an image time series with a moving average along time.');
 
 info = PipelineManager.addInput(info, 'data', 'ImageTimeSeries', ...
-    'Numeric Y-X-T image time series held in RAM.', ...
+    'Numeric image time series held in RAM.', ...
     'kind', 'input', 'position', 1, 'callType', 'positional', ...
     'isData', true, 'supportsFile', false, 'dataMode', 'ram');
 
@@ -354,7 +354,7 @@ info = PipelineManager.addInput(info, 'DimNames', 'sourceInfo', ...
     'kind', 'sourceInfo', 'sourceField', 'dimNames');
 
 info = PipelineManager.addOutput(info, 'outData', 'ImageTimeSeries', 'data', ...
-    'Smoothed Y-X-T image time series.', 'smoothed.dat', 1, ...
+    'Smoothed image time series.', 'smoothed.dat', 1, ...
     'isData', true, 'saveFileName', 'smoothed.dat');
 end</code></pre>
 <table><tr><th>Before</th><th>After</th></tr>
@@ -385,8 +385,8 @@ out = smoothInTime(data, tempdir, 'WindowSec', 0.2, ...
 <tr><td>Filename input fails</td><td><samp>supportsFile</samp> was declared without a tested file branch. Set it false or implement and test file streaming.</td></tr>
 <tr><td>Output is not saved</td><td>Check output mode, managed filename, leaf policy, and whether a file-manifest function returned actual relative filenames.</td></tr>
 <tr><td>UMT validation fails</td><td>Value dimensions, <samp>dimNames</samp>, labels, kind, or event information disagree.</td></tr>
-<tr><td><samp>Umitoolbox:saveData:missingDimNames</samp> or <samp>Umitoolbox:saveData:missingFrameRate</samp></td><td>A direct <samp>saveData</samp> call for numeric data must name the axes with <samp>'DimNames'</samp> and, for data with a T axis, pass <samp>'FrameRateHz'</samp> or <samp>'Info'</samp>.</td></tr>
-<tr><td><samp>Umitoolbox:PipelineManager:unresolvedDimNames</samp></td><td>PipelineManager cannot infer the axes of a returned array (for example Y-X-F). Write the file with <samp>saveData</samp> and <samp>'DimNames'</samp>, or return a UMT structure.</td></tr>
+<tr><td><samp>Umitoolbox:saveData:missingDimNames</samp> or <samp>Umitoolbox:saveData:missingFrameRate</samp></td><td>A direct <samp>saveData</samp> call for numeric data must name the axes with <samp>'DimNames'</samp> and, for data with a time axis, pass <samp>'FrameRateHz'</samp> or <samp>'Info'</samp>.</td></tr>
+<tr><td><samp>Umitoolbox:PipelineManager:unresolvedDimNames</samp></td><td>PipelineManager cannot infer the axes of a returned array (for example a frequency map). Write the file with <samp>saveData</samp> and <samp>'DimNames'</samp>, or return a UMT structure.</td></tr>
 <tr><td><samp>Umitoolbox:&lt;function&gt;:unsupportedLayout</samp></td><td>The <samp>.dat</samp> input has axes that the function does not support. Check the layouts listed in its <samp>assertDatLayout</samp> call.</td></tr>
 <tr><td><samp>Umitoolbox:&lt;function&gt;:missingFrameRateHz</samp></td><td>The data carry no frame rate and none was passed. Declare a <samp>'FrameRateHz'</samp> <samp>sourceInfo</samp> input, or pass <samp>'FrameRateHz'</samp> in a direct call.</td></tr>
 <tr><td>Wrong metadata is used</td><td>Resolve metadata from the exact data file, not the first file found in the Save Folder.</td></tr>

@@ -43,8 +43,8 @@ grand_parent: Functions
     <h2 id="specklemapping">SpeckleMapping</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function receives raw laser speckle contrast imaging data as an image time series (dimensions Y,X,T) saved as a single-precision <samp>.dat</samp> file, and creates one image (dimensions Y,X) of the average speckle contrast over the recording (the local variation of intensity divided by its mean), using either a spatial or a temporal window. The image is saved as a <samp>.dat</samp> file, and optionally also as a TIFF.</p>
-      <p><strong>Used for.</strong> Add it to get one speckle contrast map of the whole recording. It accepts only image time series (Y,X,T) and does not need <samp>events.mat</samp>. It works on raw speckle data, so it usually comes first, and its result is a single image, not a time series; for blood flow over time use <a href="./Ana_Speckle.html">Ana_Speckle</a>.</p>
+      <p><strong>What it is.</strong> This function receives raw laser speckle contrast imaging data as an image time series saved as a single-precision <samp>.dat</samp> file, and creates one image of the average speckle contrast over the recording (the local variation of intensity divided by its mean), using either a spatial or a temporal window. The image is saved as a <samp>.dat</samp> file, and optionally also as a TIFF.</p>
+      <p><strong>Used for.</strong> Add it to get one speckle contrast map of the whole recording. It accepts only image time series and does not need <samp>events.mat</samp>. It works on raw speckle data, so it usually comes first, and its result is a single image, not a time series; for blood flow over time use <a href="./Ana_Speckle.html">Ana_Speckle</a>.</p>
     </div>
     <!-- umit-summary:end -->
     <hr>
@@ -65,11 +65,11 @@ grand_parent: Functions
     <h3 id="input">Input</h3>
     <hr>
     <p>
-      An image time series with dimensions Y,X,T (LSCI data), given in one of two forms that also select the execution mode:
+      An image time series (LSCI data), given in one of two forms that also select the execution mode:
     </p>
     <ul>
       <li>The name (or path) of a <samp>.dat</samp> file. A bare name is looked up in the save folder. The file is processed in chunks, so the whole recording is never loaded into memory (Low-RAM mode).</li>
-      <li>A numeric Y,X,T array. It is processed in memory (Standard mode): whole when the available RAM allows it, and in chunks otherwise.</li>
+      <li>An image time series given as a numeric array. It is processed in memory (Standard mode): whole when the available RAM allows it, and in chunks otherwise.</li>
     </ul>
     <p>
       Both forms give the same map. Other file types, UMT structs and other dimension layouts are not supported.
@@ -77,7 +77,7 @@ grand_parent: Functions
     <h3 id="output">Output</h3>
     <hr>
     <p>
-      A <samp>.dat</samp> file, <samp>speckleMap.dat</samp>, written in <samp>SaveFolder</samp>: a single-precision Y-X image holding the speckle contrast map of the input data. An existing file with that name is overwritten.
+      A <samp>.dat</samp> file, <samp>speckleMap.dat</samp>, written in <samp>SaveFolder</samp>: a single-precision image holding the speckle contrast map of the input data. An existing file with that name is overwritten.
     </p>
     <h3 id="parameters">Parameters</h3>
     <hr>

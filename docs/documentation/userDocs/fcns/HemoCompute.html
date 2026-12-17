@@ -44,8 +44,8 @@ grand_parent: Functions
     <h2 id="hemocompute">HemoCompute</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function receives image time series (dimensions Y,X,T) of two or three intrinsic imaging wavelengths (red, green, yellow) saved as <samp>.dat</samp> files, and creates two image time series (Y,X,T) with relative concentration changes of oxygenated (HbO) and deoxygenated (HbR) hemoglobin, saved as <samp>HbO.dat</samp> and <samp>HbR.dat</samp>. It uses the optics of the rig bound to the folder.</p>
-      <p><strong>Used for.</strong> Add it to get relative changes in hemoglobin concentration from intrinsic optical imaging. It needs <samp>AcqInfos.mat</samp>, the selected channel files and a rig bound to the folder, or it stops with an error. It works on the continuous recording, so run it before <a href="./split_data_by_event.html">split_data_by_event</a> and split HbO and HbR afterwards.</p>
+      <p><strong>What it is.</strong> This function receives image time series of two or three intrinsic imaging wavelengths (red, green, yellow) saved as <samp>.dat</samp> files, and creates two image time series with relative concentration changes of oxygenated (HbO) and deoxygenated (HbR) hemoglobin, saved as <samp>HbO.dat</samp> and <samp>HbR.dat</samp>. It uses the optics of the <a href="../apps/folder-rig.html#bind-or-rebind-a-rig">experiment's imaging system</a>.</p>
+      <p><strong>Used for.</strong> Add it to get relative changes in hemoglobin concentration from intrinsic optical imaging. It needs <samp>AcqInfos.mat</samp>, the selected channel files and an imaging system bound to the experiment, or it stops with an error. It works on the continuous recording, so run it before <a href="./split_data_by_event.html">split_data_by_event</a> and split HbO and HbR afterwards.</p>
     </div>
     <!-- umit-summary:end -->
     <hr>
@@ -57,21 +57,21 @@ grand_parent: Functions
     <p>
       This function uses reflectance (intrinsic) signals to estimate changes in oxygenated (HbO)
       and deoxygenated (HbR) hemoglobin. The illumination spectra and camera responses come only
-      from the <a href="../other/mat-files-organization.html#umitrigledger-json">folder rig ledger</a>
+      from the <a href="../other/mat-files-organization.html#umitrigledger-json">experiment rig ledger</a>
       (<samp>UMITRigLedger.json</samp> in the SaveFolder), never from the rig library or the Active rig.
       The filter transmission comes from the filter set named by <samp>FilterSet</samp>.
     </p>
-    <h4 id="rig-requirements">Rig requirements</h4>
-    <p>The SaveFolder must be bound to a rig. HemoCompute stops with an error, before anything is written, when the folder:</p>
+    <h4 id="rig-requirements">Imaging system requirements</h4>
+    <p>The SaveFolder must be bound to an imaging system, called a rig in the Rig Management tools. HemoCompute stops with an error, before anything is written, when the folder:</p>
     <ul>
       <li>has no rig ledger (<samp>Umitoolbox:RigLedger:noLedger</samp>), for example a folder imported by an earlier release;</li>
       <li>is recorded as "no rig" (<samp>Umitoolbox:RigLedger:noRigBound</samp>), for example a single-camera import that was never bound;</li>
       <li>is in a rig conflict (<samp>Umitoolbox:RigLedger:conflicted</samp>);</li>
       <li>has an invalid rig ledger (<samp>Umitoolbox:RigLedger:invalidLedger</samp>); see <a href="../apps/folder-rig.html#invalid-rig-ledger">Invalid rig ledger</a> for the ways out, including <em>Repair Rig Ledger</em>.</li>
     </ul>
-    <p>The error message says why the folder was refused and how to fix it: bind a rig with <a href="../apps/folder-rig.html">DataViewer's Management &gt; Rig &gt; Folder Rig</a> menu, resolve the conflict there, or start again from a fresh save folder. A pipeline runs the same checks before it starts (preflight): a folder that fails them is skipped and logged, and the other folders are processed.</p>
-    <p>After a successful computation, HemoCompute <b>commits</b> the optics and the filter set it used to the folder's rig ledger (the first time only). From then on the folder keeps using those optics: rebinding it to a rig whose optics differ creates a rig conflict, and a filter set whose content differs from the committed one under the same name makes HemoCompute refuse the folder (<samp>Umitoolbox:RigLedger:filterSetModified</samp>; use a filter set with a new name instead). The Rig Manager does not let you change the profiles of a filter set in place (it offers to save a new filter set), so this happens with a library file edited by hand or a different library on another computer. Editing or archiving the library rig afterwards has no effect on the folder.</p>
-    <p>When the rig library of this computer no longer has the filter set (for example on another computer), HemoCompute uses the copy committed in the folder's rig ledger and shows the warning <samp>Umitoolbox:HemoCompute:FilterSetFromLedger</samp>. To use the library again, import the filter set with the same name and content into the rig library.</p>
+    <p>The error message says why the folder was refused and how to fix it: bind an imaging system with <a href="../apps/folder-rig.html">DataViewer's Management &gt; Rig &gt; Folder Rig</a> menu, resolve the conflict there, or start again from a fresh save folder. A pipeline runs the same checks before it starts (preflight): a folder that fails them is skipped and logged, and the other folders are processed.</p>
+    <p>After a successful computation, HemoCompute <b>commits</b> the optics and the filter set it used to the experiment's rig ledger (the first time only). From then on the folder keeps using those optics: rebinding it to an imaging system whose optics differ creates a rig conflict, and a filter set whose content differs from the committed one under the same name makes HemoCompute refuse the folder (<samp>Umitoolbox:RigLedger:filterSetModified</samp>; use a filter set with a new name instead). The Rig Manager does not let you change the profiles of a filter set in place (it offers to save a new filter set), so this happens with a library file edited by hand or a different library on another computer. Editing or archiving the library rig afterwards has no effect on the folder.</p>
+    <p>When the rig library of this computer no longer has the filter set (for example on another computer), HemoCompute uses the copy committed in the experiment's rig ledger and shows the warning <samp>Umitoolbox:HemoCompute:FilterSetFromLedger</samp>. To use the library again, import the filter set with the same name and content into the rig library.</p>
     <h3 id="input">Input</h3>
     <hr>
     <p>
@@ -79,7 +79,7 @@ grand_parent: Functions
     </p>
     <ul>
       <li><samp>SaveFolder</samp> contains <samp>AcqInfos.mat</samp> and the imported reflectance channels.</li>
-      <li><samp>data</samp> is the name of one of the illumination channel <samp>.dat</samp> files in the SaveFolder (for example <samp>red.dat</samp>), as wired into the pipeline step. It must be one of the channel files resolved from <samp>AcqInfos.mat</samp> and the folder's rig optics (see below), otherwise the function returns an error. Numeric arrays, other file types and other dimension layouts are not supported.
+      <li><samp>data</samp> is the name of one of the illumination channel <samp>.dat</samp> files in the SaveFolder (for example <samp>red.dat</samp>), as wired into the pipeline step. It must be one of the channel files resolved from <samp>AcqInfos.mat</samp> and the experiment's rig optics (see below), otherwise the function returns an error. Numeric arrays, other file types and other dimension layouts are not supported.
         <br><b>Why this input exists:</b> it is a pipeline dependency, not the data that is processed. The function reads <i>all</i> the selected channel files from the SaveFolder, whichever one is passed, so the values of <samp>data</samp> are validated but never used. The input is kept because the pipeline schedules a step from its data inputs: a step without one would be treated as a source and run in the first phase, before setup steps such as the registration of the folder, and without waiting for the step that produces the channels. Wiring one channel file into <samp>data</samp> makes the step run after its producer, in the main schedule.</li>
     </ul>
     <p>
@@ -87,12 +87,12 @@ grand_parent: Functions
       SaveFolder, not only the file passed in <samp>data</samp>. Supported canonical names are <samp>red</samp>, <samp>green</samp>, and
       <samp>yellow</samp>; the historical name <samp>amber</samp> is normalized to
       <samp>yellow</samp>. Imported channel filenames and timebases are resolved from
-      <samp>AcqInfos.mat</samp>. Every resolved channel file must be an image time series with dimensions Y,X,T. Four-dimensional event-split input is not supported.
+      <samp>AcqInfos.mat</samp>. Every resolved channel file must be a continuous image time series. Event-split input is not supported.
     </p>
     <h3 id="output">Output</h3>
     <hr>
     <p>
-      The function writes the Y,X,T files <samp>HbO.dat</samp> and <samp>HbR.dat</samp> in the SaveFolder.
+      The function writes two image time series, <samp>HbO.dat</samp> and <samp>HbR.dat</samp>, in the SaveFolder.
       With one requested output, the function returns the manifest
       <samp>{'HbO.dat','HbR.dat'}</samp>. With two requested outputs, it returns those two
       filenames individually; it does not return numeric arrays.
@@ -113,7 +113,7 @@ hbO = loadData(fullfile(saveFolder, hbOFile));</code></pre>
     </button>
     <div class="content">
       <p>
-        Set of excitation and emission filters used in recordings. The filter set is read from the rig library of this computer (or, if the library no longer has it, from the copy committed in the folder's rig ledger, see <a href="#description">Description</a>):
+        Set of excitation and emission filters used in recordings. The filter set is read from the rig library of this computer (or, if the library no longer has it, from the copy committed in the experiment's rig ledger, see <a href="#description">Description</a>):
       </p>
       <ul>
         <li><i>GCaMP</i>: Filter set from recordings using GCaMP as a fluorophore</li>
@@ -147,7 +147,7 @@ hbO = loadData(fullfile(saveFolder, hbOFile));</code></pre>
       <p>
         Select two or three different channels from <samp>red</samp>, <samp>green</samp>, and
         <samp>yellow</samp>. The selected channels must exist in the SaveFolder and be represented
-        by the acquisition and by the optics of the folder's rig.
+        by the acquisition and by the optics of the experiment's imaging system.
       </p>
     </div>
     <button title="click to expand" type="button" class="mycollapsible">

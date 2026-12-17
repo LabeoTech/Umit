@@ -8,12 +8,12 @@ nav_order: 6
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Basic processing workflows</title></head><body>
 <h1 id="basic-processing-workflows">Basic processing workflows</h1>
-<p>The <em>Pipeline Manager</em> builds and runs a reproducible sequence of analysis functions on the active recording. Open a <samp>.dat</samp> or <samp>.umt</samp> file with an accessible Save Folder first.</p>
+<p>The <em>Pipeline Manager</em> builds and runs a reproducible sequence of analysis functions on the active recording. Open a <samp>.dat</samp> or <samp>.umt</samp> file and select the Pipeline tab.</p>
 <p style="text-align:center"><img src="../assets/img/current/dataviewer-pipeline-tab.png" alt="DataViewer Pipeline tab" width="880"><br><em>The Pipeline tab opens the manager and summarizes the current input, pipeline state, and most recent result.</em></p>
-<p>The app lists available functions on the left, shows the processing graph in the center, and displays the selected step and its parameters on the right. The main file, data, and run controls are along the top.</p>
-<ol><li>Open the <strong>Pipeline</strong> tab <img class="inline-tool-icon" src="../assets/img/current/icon-pipeline-manager.png" alt="Pipeline Manager icon"> and choose <strong>Pipeline Manager</strong>.</li><li>Search the function list, select a compatible function, and choose <strong>Add</strong>.</li><li>If prompted, choose the source for each required input.</li><li>Select a graph step and review its options in the <strong>Parameters</strong> panel on the right; change them and choose <strong>Apply</strong>.</li><li>Add later steps in the desired order. Use <strong>Add as New Branch</strong> when two paths should process files independently. Zoom and pan the graph with the mouse wheel and drag, or choose <strong>Fit</strong>.</li><li>Choose <strong>Run</strong>, review the execution plan, and confirm.</li><li>At the end, the <strong>Pipeline Run</strong> dialog reports the result; choose <strong>OK</strong>, or <strong>See full summary</strong> for the details. Select an image result to open it in <em>DataViewer</em>. Save any temporary result needed later.</li></ol>
+<ol><li>In the <strong>Pipeline</strong> tab, choose <strong>Pipeline Manager</strong> (<img class="inline-tool-icon" src="../assets/img/current/icon-pipeline-manager.png" alt="Pipeline Manager icon">).<p>The software lists available functions on the left, shows the processing graph in the center, and displays the selected step and its parameters on the right. The main file, data, and run controls are along the top.</p></li><li>Search the function list, select a function, and choose <strong>Add</strong>. To see what a function does, right-click it and choose <strong>Open documentation</strong>.</li><li>If prompted, choose the source for each required input.</li><li>Select a step in the <strong>Pipeline Graph</strong> panel and review its options in the <strong>Parameters</strong> panel on the right; change them and choose <strong>Apply</strong>.</li><li>Add later steps in the desired order. Use <strong>Add as New Branch</strong> when two paths should process files independently. Zoom and pan the graph with the mouse wheel and drag, or choose <strong>Fit</strong>.</li><li>Choose <strong>Run</strong>. The pipeline is checked first, and a message appears only if something needs your attention.</li><li>At the end, the <strong>Pipeline Run</strong> dialog reports the result; choose <strong>OK</strong>, or <strong>See full summary</strong> for the details. Select an image result to open it in <em>DataViewer</em>. Save any temporary result needed later.</li></ol>
 <p>Running the same pipeline again skips the steps that are already done. To process several recordings at once, use <strong>File &gt; Batch pipeline...</strong> (see <a href="../userDocs/tools/pipeline_configuration_tool.html#batch-mode">Batch mode</a>).</p>
-<p style="text-align:center"><img src="../assets/img/current/pipeline-manager-current.png" alt="Pipeline Manager opened from DataViewer with a normalizeLPF step selected and its parameters panel" width="880"><br><em>The current image file is the starting point shown in the graph; analysis functions are added from the searchable list.</em></p>
+<p style="text-align:center"><video src="../assets/gifs/pipeline-manager-basic-steps.mp4" poster="../assets/gifs/pipeline-manager-basic-steps.jpg" width="880" style="max-width:100%;height:auto" controls muted playsinline preload="metadata" aria-label="Annotated video of the basic steps of the Pipeline Manager"></video><br><em>The basic steps, from opening the Pipeline Manager to viewing the result. This example calculates the average response to a stimulus.</em></p>
+<p><strong>Reuse a pipeline.</strong> Choose <strong>Save</strong> in the Pipeline Manager to store the pipeline in a <samp>.pipe</samp> file. To apply the same steps to another file, open that file in <em>DataViewer</em>, open the Pipeline Manager and choose <strong>Load</strong>.</p>
 <div class="infonote"><p><strong>What is saved?</strong><br>Image results returned to <em>DataViewer</em> are temporary by default. Save any result that must remain in the Save Folder. Permanent outputs and the processing records in <samp>dataHistory.mat</samp> and <samp>pipeLog.mat</samp> are written by <em>Pipeline Manager</em>.</p></div>
 <div class="warnnote"><p><strong>Review destructive functions.</strong><br><samp>applyRegistrationTformOnFolder</samp> rewrites every <samp>.dat</samp> file in place and is effectively irreversible.</p></div>
 <!-- recipes:begin -->
@@ -67,17 +67,17 @@ nav_order: 6
 <g class="badge"><circle cx="500" cy="106" r="10"/><text x="500" y="110">2</text></g>
 <g class="node result"><rect x="344" y="190" width="164" height="56" rx="12"/><text class="title" x="356" y="213">Result</text><text class="subtitle" x="356" y="231">HbO.dat and HbR.dat</text></g>
 </svg>
-<span class="setme" tabindex="0" role="note" style="left:55.0%;top:40.8%" data-tip="Check Illuminations: the imaging channels of your acquisition to use (red, green, yellow). A rig must be bound to the folder, because the optics come from it.">!</span>
+<span class="setme" tabindex="0" role="note" style="left:55.0%;top:40.8%" data-tip="Check Illuminations: the imaging channels of your acquisition to use (red, green, yellow). An imaging system must be bound to the folder, because the optics come from it.">!</span>
 </div>
 <ol>
 <li><strong><a href="../userDocs/fcns/ImagesClassification.html">ImagesClassification</a></strong> (Batch version only): reads the raw acquisition and separates the interlaced illuminations into one image time series per channel (for example red, green and yellow).</li>
-<li><strong><a href="../userDocs/fcns/HemoCompute.html">HemoCompute</a></strong>: uses the channels and the optics of the <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">rig bound to the folder</a> to compute the relative concentration changes. Each channel is first normalized to its own slow baseline, so HbO and HbR are already relative changes and need no further normalization. It writes <samp>HbO.dat</samp> and <samp>HbR.dat</samp>.</li>
+<li><strong><a href="../userDocs/fcns/HemoCompute.html">HemoCompute</a></strong>: uses the channels and the optics of the <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">experiment's imaging system</a> to compute the relative concentration changes. Each channel is first normalized to its own slow baseline, so HbO and HbR are already relative changes and need no further normalization. It writes <samp>HbO.dat</samp> and <samp>HbR.dat</samp>.</li>
 </ol>
 <p><strong>What you must set</strong></p><ul>
 <li><strong>Illuminations</strong> in <samp>HemoCompute</samp>: the imaging channels of your acquisition (hover the <strong>!</strong>).</li>
-<li>A <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">rig bound to the folder</a>.</li>
+<li>The <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">experiment's imaging system</a>, bound in <em>DataViewer</em>.</li>
 </ul>
-<p><strong>What you get.</strong> Two files in each Save Folder: <samp>HbO.dat</samp> and <samp>HbR.dat</samp>, image time series (Y-X-T).</p>
+<p><strong>What you get.</strong> Two files in each Save Folder: <samp>HbO.dat</samp> and <samp>HbR.dat</samp>, image time series.</p>
 <h3 id="intrinsic-dynamic-activity-by-event">IntrinsicDynamicActivity: HbO and HbR averaged by event</h3>
 <p>From the intrinsic imaging channels of a recording with stimulations, it computes the changes in HbO and HbR concentration, cuts them into one trial per stimulation, and averages the trials of each condition. The result is, for HbO and for HbR, one image time series per condition: the average response of the cortex to each stimulus.</p>
 <div class="recipe-flow">
@@ -112,21 +112,21 @@ nav_order: 6
 <g class="node result"><rect x="456" y="370" width="164" height="56" rx="12"/><text class="title" x="468" y="393">Result</text><text class="subtitle" x="468" y="411">HbR_byEvent.dat</text></g>
 </svg>
 <span class="setme" tabindex="0" role="note" style="left:2.5%;top:44.5%" data-tip="Set StimChannel: the analog input (AI1 to AI8, Internal-main or Internal-Aux) that carries the stimulus trigger of your setup. A wrong input gives wrong or missing events.">!</span>
-<span class="setme" tabindex="0" role="note" style="left:55.0%;top:24.1%" data-tip="Check Illuminations: the imaging channels of your acquisition to use (red, green, yellow). A rig must be bound to the folder, because the optics come from it.">!</span>
+<span class="setme" tabindex="0" role="note" style="left:55.0%;top:24.1%" data-tip="Check Illuminations: the imaging channels of your acquisition to use (red, green, yellow). An imaging system must be bound to the folder, because the optics come from it.">!</span>
 </div>
 <ol>
 <li><strong><a href="../userDocs/fcns/ImagesClassification.html">ImagesClassification</a></strong> (Batch version only): separates the raw acquisition into one image time series per illumination channel.</li>
 <li><strong><a href="../userDocs/fcns/getEvents.html">getEvents</a></strong> (Batch version only): detects the stimulations from the analog input that carries your stimulus trigger and records their times and conditions in <samp>events.mat</samp>.</li>
-<li><strong><a href="../userDocs/fcns/HemoCompute.html">HemoCompute</a></strong>: computes the relative changes in HbO and HbR concentration over the whole recording, using the optics of the <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">rig bound to the folder</a>. The channels are normalized to their own slow baseline first, so no further normalization is needed.</li>
+<li><strong><a href="../userDocs/fcns/HemoCompute.html">HemoCompute</a></strong>: computes the relative changes in HbO and HbR concentration over the whole recording, using the optics of the <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">experiment's imaging system</a>. The channels are normalized to their own slow baseline first, so no further normalization is needed.</li>
 <li><strong><a href="../userDocs/fcns/split_data_by_event.html">split_data_by_event</a></strong>: cuts the continuous recording into trials, one per stimulation, aligned on the stimulus. It runs once for HbO and once for HbR.</li>
 <li><strong><a href="../userDocs/fcns/apply_aggregate_function.html">apply_aggregate_function</a></strong>: averages the trials of each condition (over events, mean).</li>
 </ol>
 <p><strong>What you must set</strong></p><ul>
 <li><strong>Batch:</strong> your Data Folders and the analog input (<strong>StimChannel</strong>) in <samp>getEvents</samp> (hover the <strong>!</strong>).</li>
 <li><strong>DataViewer:</strong> the events of the recording must exist.</li>
-<li><strong>Illuminations</strong> in <samp>HemoCompute</samp> and a <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">rig bound to the folder</a>.</li>
+<li><strong>Illuminations</strong> in <samp>HemoCompute</samp> and the <a href="../userDocs/apps/folder-rig.html#bind-or-rebind-a-rig">experiment's imaging system</a>.</li>
 </ul>
-<p><strong>What you get.</strong> Two files in each Save Folder: <samp>HbO_byEvent.dat</samp> and <samp>HbR_byEvent.dat</samp>, image time series (Y-X-T) with one slice per condition on the E axis.</p>
+<p><strong>What you get.</strong> Two files in each Save Folder: <samp>HbO_byEvent.dat</samp> and <samp>HbR_byEvent.dat</samp>, image time series averaged for each condition.</p>
 <h3 id="fluo-dynamic-activity-continuous">FluoDynamicActivity: corrected fluorescence over time</h3>
 <p>It removes the effect of blood-volume and blood-oxygenation changes from a fluorescence recording, using the intrinsic reflectance channels as references, and expresses the result as a relative change. The result is one corrected image time series.</p>
 <div class="recipe-flow">
@@ -159,7 +159,7 @@ nav_order: 6
 <li>In <samp>HemoCorrection</samp>, switch off the reference channels your acquisition does not have.</li>
 <li><strong>SignalCutoffHz</strong> in <samp>normalizeLPF</samp> (hover the <strong>!</strong>): set it according to the frame rate of your recording. It must be below half the frame rate; 3 to 4 Hz suits about 10 Hz or more, a slower recording needs a lower value.</li>
 </ul>
-<p><strong>What you get.</strong> One file in each Save Folder: <samp>FluoRelativeChange.dat</samp>, an image time series (Y-X-T).</p>
+<p><strong>What you get.</strong> One file in each Save Folder: <samp>FluoRelativeChange.dat</samp>, an image time series.</p>
 <h3 id="fluo-dynamic-activity-by-event">FluoDynamicActivity: corrected fluorescence averaged by event</h3>
 <p>It corrects the fluorescence for hemodynamics, cuts it into one trial per stimulation, expresses each trial relative to the period before the stimulus, and averages the trials of each condition. The result is one image time series per condition: the average fluorescence response to each stimulus.</p>
 <div class="recipe-flow">
@@ -203,7 +203,7 @@ nav_order: 6
 <li><strong>DataViewer:</strong> the events of the recording must exist.</li>
 <li>The fluorescence channel (starts from <samp>fluo_475.dat</samp>) and the reference channels to use in <samp>HemoCorrection</samp>.</li>
 </ul>
-<p><strong>What you get.</strong> One file in each Save Folder: <samp>Fluo_byEvent.dat</samp>, an image time series (Y-X-T) with one slice per condition on the E axis.</p>
+<p><strong>What you get.</strong> One file in each Save Folder: <samp>Fluo_byEvent.dat</samp>, an image time series averaged for each condition.</p>
 <h3 id="speckle-dynamic-activity-by-event">SpeckleDynamicActivity: blood flow averaged by event</h3>
 <p>From a laser speckle recording with stimulations, it computes the blood flow in every frame as a relative change, cuts it into one trial per stimulation, and averages the trials of each condition. The result is one blood-flow image time series per condition.</p>
 <div class="recipe-flow">
@@ -241,7 +241,7 @@ nav_order: 6
 <li><strong>Batch:</strong> your Data Folders and the analog input (<strong>StimChannel</strong>) in <samp>getEvents</samp> (hover the <strong>!</strong>).</li>
 <li><strong>DataViewer:</strong> the events of the recording must exist.</li>
 </ul>
-<p><strong>What you get.</strong> One file in each Save Folder: <samp>Flow_byEvent.dat</samp>, a blood-flow image time series (Y-X-T) with one slice per condition on the E axis.</p>
+<p><strong>What you get.</strong> One file in each Save Folder: <samp>Flow_byEvent.dat</samp>, a blood-flow image time series averaged for each condition.</p>
 <h3 id="speckle-static-vessel-map">SpeckleStaticVesselMap: map of the blood vessels</h3>
 <p>It makes a static image of the blood vessels from a laser speckle recording, using the temporal speckle contrast: pixels whose intensity fluctuates over time (flowing blood) appear different from static tissue. No events are needed.</p>
 <div class="recipe-flow">
@@ -266,7 +266,7 @@ nav_order: 6
 <p><strong>What you must set</strong></p><ul>
 <li>Your Data Folders (Batch) or the recording open in DataViewer.</li>
 </ul>
-<p><strong>What you get.</strong> One image in each Save Folder: <samp>speckleMap.dat</samp> (Y-X).</p>
+<p><strong>What you get.</strong> One image in each Save Folder: <samp>speckleMap.dat</samp>.</p>
 <!-- recipes:end -->
 <p>Continue with the <a href="../userDocs/tools/pipeline_configuration_tool.html">Pipeline Manager reference</a>.</p>
 </body></html>

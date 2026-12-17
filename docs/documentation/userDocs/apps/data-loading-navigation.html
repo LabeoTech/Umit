@@ -8,16 +8,21 @@ nav_order: 3
 ---
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Data loading and basic exploration</title></head><body>
 <h1 id="data-loading-and-basic-exploration">Data loading and basic exploration</h1>
+<p>umIT stores data in two types of files:</p>
+<ul>
+  <li><strong><samp>.dat</samp></strong>: image data, such as the recording of one channel or an image result calculated from it. The file describes its own axes, sizes and frame rate. See <a href="../other/dat-files-organization.html">Organization of .dat files</a>.</li>
+  <li><strong><samp>.umt</samp></strong>: processed results with named dimensions, such as maps, event averages or ROI signals. <em>DataViewer</em> opens the results that are images. See <a href="../other/umt-files-organization.html">Organization of .umt files</a>.</li>
+</ul>
 <h2 id="open-an-image-file">Open an image file</h2>
 <ol><li>In <em>DataViewer</em>, choose <strong>File &gt; Open</strong>.</li><li>Select a <samp>.dat</samp> file or an image-kind <samp>.umt</samp> file.</li><li>If the <samp>.umt</samp> file contains more than one compatible image entry, select the entry by name and dimensions. Choose <strong>Cancel</strong> to keep the current file open.</li><li>Wait until the first image, frame controls, crosshair, and temporal trace appear.</li></ol>
-<p>A <samp>.dat</samp> file describes itself: its header holds its axes, sizes and frame rate (see <a href="../other/dat-files-organization.html">Organization of .dat files</a>). A <samp>.umt</samp> file normally holds processed, dimension-reduced results (for example maps or event averages), and each of its entries carries its own dimensions and labels; the image entries can be visualized in <em>DataViewer</em>. See <a href="../other/umt-files-organization.html">Organization of .umt files</a>. Opening data never writes to the Save Folder. The context line below the toolbar shows the project, rig and alignment state of the folder; see <a href="DataViewer.html#context-label">Context line</a>. If the folder's rig ledger is damaged, the data still open and an <strong>Invalid Rig Ledger</strong> alert is shown (see <a href="folder-rig.html">Folder rig</a>).</p>
+<p>Opening data never writes to the Save Folder. If the experiment's rig ledger is damaged, the data still open and an <strong>Invalid Rig Ledger</strong> alert is shown (see <a href="folder-rig.html">Experiment rig</a>).</p>
 <p style="text-align:center"><img src="../../assets/img/current/dataviewer-overview-current.png" alt="DataViewer with a demonstration image time series" width="880"><br><em>A continuous image file in Normal mode.</em></p>
 <h2 id="navigation-controls">Navigation controls</h2>
 <table><tr><th>Control</th><th>Effect</th></tr>
 <tr><td>Previous / Next</td><td>Moves one frame within the active view.</td></tr>
 <tr><td>Frame slider</td><td>Moves through continuous frames or event-relative frames.</td></tr>
 <tr><td>Play</td><td>Advances frames as a movie until stopped or the sequence ends.</td></tr>
-<tr><td>Speed</td><td>Requests a playback multiplier. The app can reduce it when disk or display speed cannot keep up. <strong>File &gt; Export &gt; to mp4</strong> offers the same list for the speed of an exported <a href="processing-export.html#movie-export">movie</a>.</td></tr>
+<tr><td>Speed</td><td>Requests a playback multiplier. The software can reduce it when disk or display speed cannot keep up. <strong>File &gt; Export &gt; to mp4</strong> offers the same list for the speed of an exported <a href="processing-export.html#movie-export">movie</a>.</td></tr>
 <tr><td>Normal mode / Event mode</td><td>Switches between the continuous recording and an event-aligned view.</td></tr>
 <tr><td>Condition / Repetition</td><td>Selects a condition and one trial or <strong>AVERAGE</strong>.</td></tr></table>
 <p><strong>Event mode</strong> is available for <samp>.dat</samp> only when events were detected and a usable <samp>events.mat</samp> exists in the Save Folder. See <a href="../tools/events-manager_tool.html"><em>Events Manager</em></a>. For an event-based image entry of a <samp>.umt</samp> file, the event choices come from the <samp>.umt</samp> file itself.</p>

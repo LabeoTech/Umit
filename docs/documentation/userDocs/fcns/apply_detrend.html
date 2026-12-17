@@ -43,8 +43,8 @@ grand_parent: Functions
     <h2 id="apply-detrend-linear-detrending">apply_detrend - Linear detrending</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function receives an image time series (dimensions Y,X,T) or an image time series split by events (Y,X,T,E) saved as a <samp>.dat</samp> file, and creates detrended data with the same dimensions. It removes a slow linear drift from every pixel over time: it estimates the level at the start and at the end, draws a straight line between them and subtracts it, keeping the starting level.</p>
-      <p><strong>Used for.</strong> Add it when the signal slowly rises or falls during the recording and you want to flatten that drift before further analysis. For data split by events, each trial (each E slice) is detrended on its own. The start and end levels come from the first and last frames; if <samp>events.mat</samp> exists in the folder and defines a baseline period, that period sets how many frames are used, otherwise 7.</p>
+      <p><strong>What it is.</strong> This function receives an image time series or an image time series split by events saved as a <samp>.dat</samp> file, and creates detrended data with the same dimensions. It removes a slow linear drift from every pixel over time: it estimates the level at the start and at the end, draws a straight line between them and subtracts it, keeping the starting level.</p>
+      <p><strong>Used for.</strong> Add it when the signal slowly rises or falls during the recording and you want to flatten that drift before further analysis. For data split by events, each trial is detrended on its own. The start and end levels come from the first and last frames; if <samp>events.mat</samp> exists in the folder and defines a baseline period, that period sets how many frames are used, otherwise 7.</p>
     </div>
     <!-- umit-summary:end -->
     <hr>
@@ -54,12 +54,12 @@ grand_parent: Functions
     <h3 id="description">Description</h3>
     <hr>
     <p>
-      This function removes linear trends from the time domain of image time series (dimensions Y,X,T) or image time series split by events (dimensions Y,X,T,E) data. In the first case, the linear trend will be calculated from the whole recording whereas in the second, the trends will be calculated for each trial.
+      This function removes linear trends from the time domain of image time series or image time series split by events. In the first case, the linear trend will be calculated from the whole recording whereas in the second, the trends will be calculated for each trial.
     </p>
     <h3 id="input">Input</h3>
     <hr>
     <p>
-      This function accepts only image time series (with dimensions Y,X,T) or image time series split by events (with dimensions Y,X,T,E), given as a <samp>.dat</samp> file or as a numeric array. UMT structures and <samp>.umt</samp> files are not supported. A <samp>.dat</samp> file is read, detrended and written in slabs, so the recording is never loaded whole in memory (Low-RAM mode is always on).
+      This function accepts only image time series or image time series split by events, given as a <samp>.dat</samp> file or as a numeric array. UMT structures and <samp>.umt</samp> files are not supported. A <samp>.dat</samp> file is read, detrended and written in slabs, so the recording is never loaded whole in memory (Low-RAM mode is always on).
     </p>
     <h3 id="the-algorithm">The algorithm</h3>
     <hr>
@@ -95,7 +95,7 @@ grand_parent: Functions
       </p>
       <h4 id="event-split-data">Event-split data</h4>
       <p>
-        For data split by events (E axis), every trial is detrended on its own along T, including ignored event instances, so the E axis of the output still matches <samp>events.mat</samp>.
+        For data split by events, every trial is detrended on its own over time, including ignored event instances, so the event axis of the output still matches <samp>events.mat</samp>.
       </p>
     </div>
     <!-- JavaScript code to collapse sections -->

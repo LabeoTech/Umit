@@ -8,14 +8,31 @@ nav_order: 2
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Opening data</title></head><body>
 <h1 id="opening-data">Opening data</h1>
-<p><em>DataViewer</em> opens existing UMIT image data and can start an import of raw binary or TIFF recordings into a Save Folder. For <samp>.dat</samp>, keep <samp>AcqInfos.mat</samp> beside the file. For <samp>.umt</samp>, select an image entry with supported dimensions.</p>
+<p>umIT works with two file formats of its own:</p>
+<ul>
+  <li><strong><samp>.dat</samp></strong>: image data of a single channel, for example the recording made under green light, or an image result calculated from it. The file starts with a short description of its content (image size, number of frames, frame rate), so it can be opened on its own. See <a href="../userDocs/other/dat-files-organization.html">Organization of .dat files</a>.</li>
+  <li><strong><samp>.umt</samp></strong>: results calculated from the recordings, together with the names of their dimensions and their labels. A <samp>.umt</samp> file can hold images, such as one map per stimulus, or other results, such as the signals of regions of interest (ROIs). Generally, <samp>.umt</samp> files are created at the last steps of the data processing pipeline, where ROI data is summarized and prepared for group comparison. See <a href="../userDocs/other/umt-files-organization.html">Organization of .umt files</a>.</li>
+</ul>
+<p><em>DataViewer</em> opens image data from both formats: a single image, an image time series, or either of them split by events. Raw recordings, such as the <samp>.bin</samp> files of a LabeoTech imaging system or TIFF images, must first be imported.</p>
 <h2 id="open-an-existing-file">Open an existing file</h2>
-<ol><li>Select <strong>File &gt; Open</strong>.</li><li>Choose a <samp>.dat</samp> or <samp>.umt</samp> file.</li><li>If the UMT contains several compatible image entries, select one in the entry dialog.</li><li>Wait for the loaded filename and frame count to appear.</li></ol>
+<ol><li>Select <strong>File &gt; Open</strong>.</li><li>Choose a <samp>.dat</samp> or <samp>.umt</samp> file.</li><li>If the <samp>.umt</samp> file contains several images, select one in the dialog.</li><li>Wait for the loaded filename and frame count to appear.</li></ol>
 <h2 id="import-a-recording">Import a recording</h2>
-<p><strong>from .bin</strong> imports recordings produced by the <a href="https://labeotech.com/product/modular-optical-imaging-system/">OiS200 LightTrack widefield imaging system</a>. <strong>from .tif</strong> accepts generic TIFF image sequences produced by other rigs.</p>
+<p><strong>from .bin</strong> imports recordings produced by the <a href="https://labeotech.com/product/modular-optical-imaging-system/">OiS200 LightTrack widefield imaging system</a>. <strong>from .tif</strong> accepts generic TIFF image sequences produced by other imaging systems.</p>
+<p>The result of an import is a set of <samp>.dat</samp> files in a folder that you choose, the Save Folder. Each file contains the image time series of a single channel, that is, of a single illumination color. For example, a recording made with green, red and fluorescence illumination gives one <samp>.dat</samp> file for each of the three.</p>
 <ol><li>Choose <strong>File &gt; Import &gt; from .bin</strong> or <strong>from .tif</strong>.</li><li>Select the raw source and a Save Folder when prompted.</li><li>Review the import options and start the import. If the Save Folder already holds imported data, a dialog asks you to confirm: <strong>Details</strong> lists what will be deleted, and the old data is archived in a zip when <samp>ArchiveOldData</samp> is on (the default).</li><li>Open one of the generated <samp>.dat</samp> files.</li></ol>
-<div class="infonote"><p><strong>No events?</strong><br>If you chose to import events and event detection does not complete (for example, there is no analog input file), the imaging data is still imported. <em>DataViewer</em> then shows a warning with the reason, and the data opens without events.</p></div>
-<div class="warnnote"><p><strong>Keep acquisition metadata together.</strong><br><em>DataViewer</em> will not guess image dimensions for a <samp>.dat</samp> file when <samp>AcqInfos.mat</samp> is missing or invalid.</p></div>
-<div class="infonote"><p><strong>What is saved?</strong><br><strong>Open</strong> is read-only. Import creates processed data and acquisition metadata in the selected Save Folder. <strong>File &gt; Set Raw Folder</strong> updates <samp>DataParams.mat</samp>; it does not move raw data.</p></div>
+<h3 id="events-at-import">Events</h3>
+<p>An event is something that happens at a known time during the recording, most often a stimulus shown to the animal. When the same stimulus is repeated, its events are the repetitions of one condition. Knowing when the events occurred lets you look at the brain response to each one, or at the average response.</p>
+<p>For now, event detection is supported only for LabeoTech imaging systems. These systems record the stimulus signals in analog input files (<samp>ai_*.bin</samp>), next to the images. During an import <strong>from .bin</strong>, <em>DataViewer</em> asks whether to import the events from these files. You can also detect, check or correct the events later with the <a href="../userDocs/tools/events-manager_tool.html"><em>Events Manager</em></a>.</p>
+<div class="infonote"><p><strong>No events?</strong><br>If the events cannot be detected, for example because there is no analog input file, the images are still imported. <em>DataViewer</em> shows a warning with the reason, and the data opens without events.</p></div>
+<div class="infonote" style="margin-top:1rem"><p><strong>What is saved?</strong><br>A data import writes all the data of one acquisition in a single Save Folder, where they are stored and managed together. Results that you save later go to the same folder. Besides the <samp>.dat</samp> files, the import creates a few small files that describe the recording:</p>
+<ul>
+  <li><samp>AcqInfos.mat</samp>: how the raw data were acquired (image size, frame rate, exposure time, cameras and illuminations) and the import settings.</li>
+  <li><samp>DataParams.mat</samp>: information about the folder that the tools share, such as the location of the raw data, the pixel size, logical mask and image alignment.</li>
+  <li><samp>events.mat</samp>: the times and names of the events, only when events were imported.</li>
+  <li><samp>UMITRigLedger.json</samp>: the imaging system that the data came from, if one was set (see <a href="../userDocs/apps/folder-rig.html">Experiment rig</a>).</li>
+  <li><samp>UMITProjectLedger.json</samp> (optional): the link between the folder and a project, subject and session. The import does not create it: it is added when you <a href="../userDocs/tools/project-management-folder-binding.html">bind the folder to a project</a>. See <a href="../userDocs/other/mat-files-organization.html#umitprojectledger-json">UMITProjectLedger.json</a>.</li>
+  <li><samp>dataHistory.mat</samp> and <samp>pipeLog.mat</samp>: the steps and settings that created each file, and the log of the runs.</li>
+</ul>
+<p>Keep these files with the data. They are described in <a href="../userDocs/other/mat-files-organization.html">Save Folder metadata files</a>.</p></div>
 <p>See <a href="../userDocs/apps/data-loading-navigation.html">Data loading and basic exploration</a> for all supported controls.</p>
 </body></html>

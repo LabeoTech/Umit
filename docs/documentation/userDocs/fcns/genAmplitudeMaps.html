@@ -11,21 +11,21 @@ grand_parent: Functions
 <h2 id="genamplitudemaps">genAmplitudeMaps</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function receives an image time series split by events (dimensions Y,X,T,E) saved as a <samp>.dat</samp> file and creates a <samp>.dat</samp> file with one amplitude image per event condition (dimensions Y,X,E, where E is the condition). Each amplitude is a baseline value (before the stimulus) subtracted from a response value, each summarized over time with mean, median, minimum or maximum. The trials of a condition are pooled, ignored ones excluded.</p>
-      <p><strong>Used for.</strong> Add it as a later step to get response amplitude maps. It accepts only image time series split by events (Y,X,T,E): continuous Y,X,T data must go through <a href="./split_data_by_event.html">split_data_by_event</a> first. It needs the <samp>events.mat</samp> of the folder to match each E slice to its condition and to get the baseline period.</p>
+      <p><strong>What it is.</strong> This function receives an image time series split by events saved as a <samp>.dat</samp> file and creates a <samp>.dat</samp> file with one amplitude image per event condition. Each amplitude is a baseline value (before the stimulus) subtracted from a response value, each summarized over time with mean, median, minimum or maximum. The trials of a condition are pooled, ignored ones excluded.</p>
+      <p><strong>Used for.</strong> Add it as a later step to get response amplitude maps. It accepts only image time series split by events: a continuous recording must go through <a href="./split_data_by_event.html">split_data_by_event</a> first. It needs the <samp>events.mat</samp> of the folder to match each trial to its condition and to get the baseline period.</p>
     </div>
     <!-- umit-summary:end --><hr><p>Calculate one response-minus-baseline image for each event condition.</p>
 <h3 id="description">Description</h3><hr>
 <p>For every condition, the function aggregates baseline samples and response samples, subtracts the baseline map from the response map, and aggregates repetitions. The file is streamed in X slabs and only the baseline and response frames of each trial are read, so the data are never loaded whole (Low-RAM mode is always on).</p>
 <h3 id="input">Input</h3><hr>
-<p>An event-split <samp>.dat</samp> file with axes Y-X-T-E, for example the output of <a href="./split_data_by_event.html">split_data_by_event</a>. Continuous Y-X-T data must be split first. Arrays, UMT structures and <samp>.umt</samp> files are not supported.</p>
-<p>The E axis of the file is matched to the <samp>events.mat</samp> in <samp>SaveFolder</samp>:</p>
+<p>A <samp>.dat</samp> file holding an image time series split by events, for example the output of <a href="./split_data_by_event.html">split_data_by_event</a>. A continuous recording must be split first. Arrays, UMT structures and <samp>.umt</samp> files are not supported.</p>
+<p>The event axis of the file is matched to the <samp>events.mat</samp> in <samp>SaveFolder</samp>:</p>
 <ul>
 <li>one slice per event instance: the instances of each condition are pooled into one map (ignored instances are excluded);</li>
 <li>one slice per condition (an aggregated file): one map per slice.</li></ul>
-<p>An E axis that cannot be matched to <samp>events.mat</samp> is rejected. Without an <samp>events.mat</samp>, every slice is treated as a repetition of one condition, with a default baseline of 7 frames.</p>
+<p>An event axis that cannot be matched to <samp>events.mat</samp> is rejected. Without an <samp>events.mat</samp>, every slice is treated as a repetition of one condition, with a default baseline of 7 frames.</p>
 <h3 id="output">Output</h3><hr>
-<p>A <samp>.dat</samp> file, <samp>amplitudeMap.dat</samp>, written in <samp>SaveFolder</samp> with axes Y-X-E: one amplitude map per event condition, ordered by first appearance. The file stores no labels; its E axis is matched to <samp>events.mat</samp> (one slice per condition).</p>
+<p>A <samp>.dat</samp> file, <samp>amplitudeMap.dat</samp>, written in <samp>SaveFolder</samp>: one amplitude map per event condition, ordered by first appearance. The file stores no labels; its event axis is matched to <samp>events.mat</samp> (one slice per condition).</p>
 <button type="button" class="mycollapsible"><span class="iconplus"></span><b>More details</b></button>
 <div class="content"><p>Ignored instances are excluded, and a condition whose instances are all ignored gives a NaN map. <samp>BaselineMeasure</samp> and <samp>ResponseMeasure</samp> are applied jointly across frames <b>and</b> trials within each condition, not per trial and then averaged across trials. With the default <samp>ResponseMeasure</samp> = <samp>max</samp>, the response is the single largest response-window value across all trials of a condition, not the mean of each trial's own peak.</p></div>
 <h3 id="parameters">Parameters</h3><hr>

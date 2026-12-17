@@ -8,10 +8,15 @@ nav_order: 3
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Exploring imaging data</title></head><body>
 <h1 id="exploring-imaging-data">Exploring imaging data</h1>
-<p>Use <em>DataViewer</em> to inspect spatial patterns and follow how a selected pixel changes through time.</p>
+<p><em>DataViewer</em> opens image data: a single image of the brain, such as a map, or an image time series, in which every pixel has a signal over time. Use it to see changes in the image, and how the signal of a pixel or a Region of Interest changes over time.</p>
+<p>The two file formats of umIT differ in what they can hold:</p>
+<ul>
+  <li>A <a href="../userDocs/other/dat-files-organization.html"><samp>.dat</samp> file</a> always holds image data, so you can open it in <em>DataViewer</em>.</li>
+  <li>A <a href="../userDocs/other/umt-files-organization.html"><samp>.umt</samp> file</a> holds results, which can be images or not. <em>DataViewer</em> displays the images, for example one response map per stimulus. Results that are not images, such as the signals of ROIs or a correlation matrix, have no picture to show: read them in MATLAB, as explained in <a href="../userDocs/other/umt-files-organization.html#reading-and-using-umt-files-in-matlab">Reading and using .umt files</a>.</li>
+</ul>
 <h2 id="basic-operations">Basic operations</h2>
 <p>First, open an image time series in <em>DataViewer</em>.</p>
 <ol><li>Click a brain location in <strong>Image View</strong>. The crosshair moves and the temporal profile updates.</li><li>Drag the frame slider, use the previous/next buttons, or click <strong>Play</strong>.</li><li>Choose a playback multiplier from the speed list.</li><li>Select a <strong>Colormap</strong>, optionally enable <strong>Invert</strong>, and adjust the <strong>Clip</strong> range.</li><li>Choose <strong>Auto</strong> to recalculate display limits or <strong>Set Limits</strong> to enter exact values.</li><li>If events are available, move the switch to <strong>Event mode</strong>, then select a condition and repetition or <strong>AVERAGE</strong>.</li></ol>
 <p style="text-align:center"><img src="../assets/img/current/dataviewer-event-mode-current.png" alt="Current DataViewer in event mode" width="880"><br><em>Event mode shows an event-aligned image and trace for the selected condition.</em></p>
-<div class="infonote"><p><strong>What is saved?</strong><br>Frame selection, playback, crosshair position, colormap, and clipping affect only the current display. Ignoring an event condition or repetition is different: that selection is recorded in <samp>events.mat</samp> and is also ignored by later event-based analysis.</p></div>
+<div class="infonote"><p><strong>What is saved?</strong><br>Frame selection, playback, crosshair position, colormap, and clipping affect only the current display. The same is true when you ignore an event condition or repetition, unless you press <strong>Save</strong> in the Events panel: the selection is then recorded in <samp>events.mat</samp> and is also ignored by later event-based analysis.</p></div>
 </body></html>

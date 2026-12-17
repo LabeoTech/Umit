@@ -43,8 +43,8 @@ grand_parent: Functions
     <h2 id="gencorrelationmatrix">genCorrelationMatrix</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function receives a continuous image time series (dimensions Y,X,T) saved as a <samp>.dat</samp> file and creates a UMT of kind ROI with a table (dimensions ROI,ROI) of correlations between the signals of every pair of regions of interest (ROIs) of your ROI file, saved as <samp>corrMatrix.umt</samp>. Optionally it also saves a seed-pixel correlation map for each ROI as an image UMT (one Y,X image per ROI, <samp>corrMatrix_SPCMaps.umt</samp>).</p>
-      <p><strong>Used for.</strong> Add it as a final step to see how the ROIs relate to each other over time. It accepts only continuous image time series (Y,X,T). It needs an ROI file in the folder (<samp>myROI.roi</samp> unless you choose another) with the same image size as the data.</p>
+      <p><strong>What it is.</strong> This function receives a continuous image time series saved as a <samp>.dat</samp> file and creates a UMT of kind ROI with a table of correlations between the signals of every pair of regions of interest (ROIs) of your ROI file, saved as <samp>corrMatrix.umt</samp>. Optionally it also saves a seed-pixel correlation map for each ROI as an image UMT (one image per ROI, <samp>corrMatrix_SPCMaps.umt</samp>).</p>
+      <p><strong>Used for.</strong> Add it as a final step to see how the ROIs relate to each other over time. It accepts only continuous image time series. It needs an ROI file in the folder (<samp>myROI.roi</samp> unless you choose another) with the same image size as the data.</p>
     </div>
     <!-- umit-summary:end -->
     <hr>
@@ -62,7 +62,7 @@ grand_parent: Functions
     <h3 id="input">Input</h3>
     <hr>
     <p>
-      This function accepts only a <samp>.dat</samp> file containing a continuous image time series with dimensions Y, X and T. Numeric arrays, <samp>.umt</samp> files and UMT structs are not supported, and neither are event-split data (Y, X, T and E). The image size must match the image size of the ROI file.
+      This function accepts only a <samp>.dat</samp> file containing a continuous image time series. Numeric arrays, <samp>.umt</samp> files and UMT structs are not supported, and neither are event-split data. The image size must match the image size of the ROI file.
     </p>
     <h3 id="output">Output</h3>
     <hr>
@@ -139,7 +139,7 @@ grand_parent: Functions
     </button>
     <div class="content">
       <p>
-        Set this parameter to <b>True</b> to create a file containing the Seed Pixel Correlation (SPC) Maps for each ROI. The seed of each map is the centroid pixel of the ROI, and each map holds the Pearson's correlation between the time series of the seed and the time series of every pixel of the image. The maps are stored in an image <samp>.umt</samp> file named <samp>corrMatrix_SPCMaps.umt</samp> in the Save Folder, with one Y-X entry per ROI (named after the ROI).
+        Set this parameter to <b>True</b> to create a file containing the Seed Pixel Correlation (SPC) Maps for each ROI. The seed of each map is the centroid pixel of the ROI, and each map holds the Pearson's correlation between the time series of the seed and the time series of every pixel of the image. The maps are stored in an image <samp>.umt</samp> file named <samp>corrMatrix_SPCMaps.umt</samp> in the Save Folder, with one image entry per ROI (named after the ROI).
       </p>
       <p>
         The SPC maps (4 &times; Y &times; X &times; number of ROIs bytes) are kept in memory until they are saved. When this parameter is <b>True</b>, the whole image is read, even if the <samp>centroid_vs_centroid</samp> algorithm is used.

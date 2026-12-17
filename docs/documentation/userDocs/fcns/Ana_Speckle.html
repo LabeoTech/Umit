@@ -43,8 +43,8 @@ grand_parent: Functions
     <h2 id="ana-speckle">Ana_Speckle</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function receives raw laser speckle contrast imaging data as an image time series (dimensions Y,X,T) saved as a <samp>.dat</samp> file and creates a blood-flow image time series (dimensions Y,X,T, one flow frame for each input frame) in arbitrary units. It needs the frame rate and the speckle exposure time of the recording, which it reads from the file header.</p>
-      <p><strong>Used for.</strong> Add it to turn a speckle recording into blood-flow images. It accepts only image time series (Y,X,T) and does not need <samp>events.mat</samp>. It usually comes first in a speckle pipeline, before further analysis of the flow.</p>
+      <p><strong>What it is.</strong> This function receives raw laser speckle contrast imaging data as an image time series saved as a <samp>.dat</samp> file and creates a blood-flow image time series (one flow frame for each input frame) in arbitrary units. It needs the frame rate and the speckle exposure time of the recording, which it reads from the file header.</p>
+      <p><strong>Used for.</strong> Add it to turn a speckle recording into blood-flow images. It accepts only image time series and does not need <samp>events.mat</samp>. It usually comes first in a speckle pipeline, before further analysis of the flow.</p>
     </div>
     <!-- umit-summary:end -->
     <hr>
@@ -59,11 +59,11 @@ grand_parent: Functions
     <h3 id="input">Input</h3>
     <hr>
     <p>
-      The raw LSCI image time series, with dimensions Y,X,T, in one of two forms:
+      The raw LSCI image time series, in one of two forms:
     </p>
     <ul>
       <li>The name (or path) of a <samp>.dat</samp> file. A bare name is looked up in the save folder. The layout is checked before processing, so a rejected file produces no output. The frame rate and the speckle exposure are read from the file header.</li>
-      <li>A numeric Y,X,T array with at least 2 frames. It carries no metadata, so <samp>FrameRateHz</samp> and <samp>ExposureMsec</samp> must be given (a pipeline provides them from the data).</li>
+      <li>A numeric array holding an image time series with at least 2 frames. It carries no metadata, so <samp>FrameRateHz</samp> and <samp>ExposureMsec</samp> must be given (a pipeline provides them from the data).</li>
     </ul>
     <p>
       Other file types and other dimension layouts are not supported.
@@ -71,8 +71,8 @@ grand_parent: Functions
     <h3 id="output">Output</h3>
     <hr>
     <p>
-      For a file input, the file <samp>Flow.dat</samp>, written in the save folder: a single-precision image time series with dimensions Y,X,T containing blood-flow values in
-      arbitrary units. It has the same axes, sampling rate and exposure as the input file. For an array input, the single-precision Y,X,T array of blood-flow values.
+      For a file input, the file <samp>Flow.dat</samp>, written in the save folder: a single-precision image time series containing blood-flow values in
+      arbitrary units. It has the same axes, sampling rate and exposure as the input file. For an array input, the same single-precision image time series as an array.
     </p>
     <h3 id="parameters">Parameters</h3>
     <hr>

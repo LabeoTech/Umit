@@ -9,15 +9,40 @@ nav_order: 1
 <html lang="en"><head><meta charset="utf-8"><title>Introduction to DataViewer</title></head>
 <body>
 <h1 id="introduction-to-dataviewer">Introduction to DataViewer</h1>
-<p><em>DataViewer</em> is an app dedicated to exploring mesoscale imaging data. The app allows one to perform basic data exploration by moving through frames and events. One can also inspect the temporal profile of individual pixels or regions of interest (ROIs).</p>
-<p>Start MATLAB with umIT on the path. To open data immediately, have a supported <samp>.dat</samp> or image-kind <samp>.umt</samp> file available.</p>
-<h2 id="open-the-app">Open the app</h2>
+<p><em>DataViewer</em> is the umIT software that processes and displays image data from mesoscale imaging experiments. Use it to import recordings, look at them frame by frame, follow the signal of a pixel or of a region of interest (ROI) over time, and process the data.</p>
+<h2 id="the-data">The data you work with</h2>
+<p>Most of the work is done on two main types of image data:</p>
+<ul>
+  <li><strong>Image time series.</strong> A movie: one image of the brain for each time point. It has three dimensions: the rows (Y) and columns (X) of the image, and time (T). Every pixel therefore has its own signal over time.</li>
+  <li><strong>Image time series split by events.</strong> An <a href="../userDocs/other/events.html">event</a> is something that happens at a known time in the recording, for example a stimulus shown to the animal. The recording is cut around each event, which gives one short movie per repetition of the stimulus, called a trial. The trials are stacked along a fourth dimension (E), so they can be compared or averaged.</li>
+</ul>
+<p>umIT stores data in two types of files:</p>
+<ul>
+  <li><strong><samp>.dat</samp> files</strong> hold any image data, such as the two types above. See <a href="../userDocs/other/dat-files-organization.html">Organization of .dat files</a>.</li>
+  <li><strong><samp>.umt</samp> files</strong> hold results calculated from the images. Some are images, such as maps, and others are not, such as the signals of ROIs or a correlation matrix. See <a href="../userDocs/other/umt-files-organization.html">Organization of .umt files</a>.</li>
+</ul>
+<h2 id="typical-experiments">Typical experiments and processing</h2>
+<table>
+<tr><th>Experiment</th><th>What is recorded</th><th>Typical processing</th></tr>
+<tr><td>Response to a stimulus</td><td>Brain activity while a stimulus (for example visual or tactile) is repeated many times.</td><td>Split the recording by events (<a href="../userDocs/fcns/split_data_by_event.html">split_data_by_event</a>), average the trials (<a href="../userDocs/fcns/apply_aggregate_function.html">apply_aggregate_function</a>) and map the size of the response (<a href="../userDocs/fcns/genAmplitudeMaps.html">genAmplitudeMaps</a>).</td></tr>
+<tr><td>Resting state</td><td>Spontaneous activity, without a stimulus.</td><td>Remove the signal common to the whole image (<a href="../userDocs/fcns/GSR.html">GSR</a>) and measure how brain regions vary together (<a href="../userDocs/fcns/genCorrelationMatrix.html">genCorrelationMatrix</a>).</td></tr>
+<tr><td>Retinotopic mapping</td><td>Activity of the visual cortex while a visual stimulus moves across a screen.</td><td>Map the position in the visual field that each pixel responds to (<a href="../userDocs/fcns/genRetinotopyMaps.html">genRetinotopyMaps</a>) and outline the visual areas (<a href="../userDocs/fcns/genVSM.html">genVSM</a>).</td></tr>
+</table>
+<p>The first processing steps depend on the type of imaging:</p>
+<ul>
+  <li><strong>Fluorescence</strong> (for example GCaMP): remove the effect of blood from the fluorescence (<a href="../userDocs/fcns/HemoCorrection.html">HemoCorrection</a>) and express the signal as a relative change, such as &Delta;F/F (<a href="../userDocs/fcns/normalizeLPF.html">normalizeLPF</a>).</li>
+  <li><strong>Intrinsic signals</strong> (for example red and green light): calculate the changes in oxygenated and deoxygenated hemoglobin (<a href="../userDocs/fcns/HemoCompute.html">HemoCompute</a>).</li>
+  <li><strong>Laser speckle</strong>: calculate blood flow (<a href="../userDocs/fcns/Ana_Speckle.html">Ana_Speckle</a>).</li>
+</ul>
+<p>Ready-made pipelines for common analyses are described in <a href="tt_dataviewer_data_processing.html#ready-made-recipes">Basic processing workflows</a>.</p>
+<h2 id="open-the-app">Open the software</h2>
+<p>Start MATLAB with umIT on the path.</p>
 <ol>
   <li>Run <samp>DataViewer;</samp> in MATLAB, or run <samp>DataViewer("path/to/file.dat");</samp> to open a file immediately.</li>
   <li>If no file was supplied, choose <strong>File &gt; Open</strong>.</li>
-  <li>Check the status line and the recording context shown above the image.</li>
+  <li>The frames of the recording are shown in the Image View, on the left. The Temporal Profile, the plot at the top right, shows the signal of the selected pixel over time. Click another pixel in the image to see its signal.</li>
 </ol>
-<p style="text-align:center"><img src="../assets/img/current/dataviewer-overview-current.png" alt="Current DataViewer with a demonstration recording" width="880"><br><em>Current DataViewer: application tabs, image, temporal profile, ROI table, and event controls.</em></p>
+<p style="text-align:center"><img src="../assets/img/current/dataviewer-overview-current.png" alt="Current DataViewer with a demonstration recording" width="880"><br><em>Current DataViewer: tabs, image, temporal profile, ROI table, and event controls.</em></p>
 <h2 id="what-you-are-looking-at">What you are looking at</h2>
 <table>
 <tr><th>Area</th><th>Purpose</th></tr>

@@ -44,7 +44,7 @@ nav_order: 2
     <h2 id="importfromtif">importFromTif</h2>
     <!-- umit-summary:begin (what it is / used for; edit here) -->
     <div class="fn-summary">
-      <p><strong>What it is.</strong> This function reads multi-frame TIFF files of the RawFolder, each an image time series (dimensions Y,X,T) of one channel, as listed in the <samp>info.json</samp> file of that folder. It creates one image time series <samp>.dat</samp> file (Y,X,T, single precision) per channel in the Save Folder, plus an <samp>AcqInfos.mat</samp> file. Optional spatial and temporal binning make the images smaller and reduce the number of frames.</p>
+      <p><strong>What it is.</strong> This function reads multi-frame TIFF files of the RawFolder, each an image time series of one channel, as listed in the <samp>info.json</samp> file of that folder. It creates one image time series <samp>.dat</samp> file (single precision) per channel in the Save Folder, plus an <samp>AcqInfos.mat</samp> file. Optional spatial and temporal binning make the images smaller and reduce the number of frames.</p>
       <p><strong>Used for.</strong> Usually the first step when the data are TIFF files instead of raw LabeoTech files; no earlier step is needed. All channels of a recording are imported together and must have the same frame size, number of frames, frame rate and exposure. Importing into a Save Folder that already holds an import deletes the files derived from it (zipped first by default).</p>
     </div>
     <!-- umit-summary:end -->
@@ -63,7 +63,7 @@ nav_order: 2
       The RawFolder must contain:
     </p>
     <ul>
-      <li>one or more TIFF files, each an image time series with dimensions Y,X,T(ime) from a single channel. A recording split into several files is imported as one sequence when the files share a base name followed by a number, for example <samp>fluo.tif</samp>, <samp>fluo_1.tif</samp>, <samp>fluo_2.tif</samp> (the file without a number comes first);</li>
+      <li>one or more TIFF files, each an image time series from a single channel. A recording split into several files is imported as one sequence when the files share a base name followed by a number, for example <samp>fluo.tif</samp>, <samp>fluo_1.tif</samp>, <samp>fluo_2.tif</samp> (the file without a number comes first);</li>
       <li>a file named <samp>info.json</samp> that describes the TIFF files (see below).</li>
     </ul>
     <h4 id="the-info-json-file">The info.json file</h4>
@@ -102,12 +102,12 @@ nav_order: 2
       One <samp>.dat</samp> file per entry of <samp>Tiffiles</samp>, stored in the SaveFolder and named after <samp>IlluminationColor</samp> in lower case (spaces become underscores; <samp>Amber</samp> becomes <samp>yellow</samp>). For example, the entries above create <samp>fluo.dat</samp> and <samp>red.dat</samp>. The pixel values are saved in single precision whatever the class of the TIFF (for example 16-bit counts become single values with the same numbers), and the header of each <samp>.dat</samp> file holds its axes, size, frame rate and exposure (after binning).
     </p>
     <p>
-      The function also writes <samp>AcqInfos.mat</samp> (the acquisition values before binning, with the binning factors) and records the RawFolder in <samp>DataParams.mat</samp>. <samp>AcqInfos.mat</samp> holds no rig information.
+      The function also writes <samp>AcqInfos.mat</samp> (the acquisition values before binning, with the binning factors) and records the RawFolder in <samp>DataParams.mat</samp>. <samp>AcqInfos.mat</samp> holds no information about the imaging system.
     </p>
-    <h3 id="rig">Rig</h3>
+    <h3 id="rig">Imaging system</h3>
     <hr>
     <p>
-      A TIFF import never uses a rig. A SaveFolder without a rig ledger is recorded as "no rig" in its <a href="../other/mat-files-organization.html#umitrigledger-json">folder rig ledger</a>; a folder that already has a rig binding keeps it. To process the folder with rig-dependent functions such as <a href="HemoCompute.html">HemoCompute</a>, bind a rig in <a href="../apps/folder-rig.html">DataViewer (Management &gt; Rig &gt; Folder Rig)</a>. An invalid folder rig ledger stops the import before any file is written.
+      A TIFF import never uses an imaging system description (a rig). A SaveFolder without a rig ledger is recorded as "no rig" in the <a href="../other/mat-files-organization.html#umitrigledger-json">experiment rig ledger</a>; a folder that already has a rig binding keeps it. To process the folder with functions that depend on the imaging system, such as <a href="HemoCompute.html">HemoCompute</a>, bind one in <a href="../apps/folder-rig.html">DataViewer (Management &gt; Rig &gt; Folder Rig)</a>. An invalid experiment rig ledger stops the import before any file is written.
     </p>
     <h3 id="fresh-import">Importing into a used Save Folder</h3>
     <hr>
